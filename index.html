@@ -62,7 +62,8 @@
     .file-row[data-file$=".css"] .file-symbol { color: #8db4ff; }
     .file-row[data-file$=".js"] .file-symbol { color: #f5d365; }
     .file-tree { display: grid; flex: 1; align-content: start; gap: 3px; min-height: 0; overflow: auto; }
-    .add-file { flex: none; width: 100%; margin-top: 9px; color: #82838f; }
+    .explorer-actions { display: grid; flex: none; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 9px; }
+    .explorer-actions .plain-button { min-width: 0; padding: 0 5px; font-size: 10px; white-space: nowrap; }
     .file-foot { flex: none; margin-top: 12px; color: #666875; font-size: 10px; line-height: 1.5; }
     .editor-area { display: grid; grid-template-rows: 42px minmax(0, 1fr) 32px; min-width: 0; min-height: 0; background: #101116; }
     .editor-toolbar { display: flex; align-items: center; gap: 8px; padding: 0 14px; border-bottom: 1px solid var(--line); background: #14151b; }
@@ -147,7 +148,7 @@
       <div class="brand"><span class="brand-mark">✳</span> VIBE STUDIO</div>
       <button class="project-name" id="rename-project" title="Перейменувати проєкт">Мій перший проєкт <span aria-hidden="true">⌄</span></button>
       <div class="top-spacer"></div>
-      <div class="model-chip" title="Модель можна змінити в налаштуваннях"><span class="model-dot"></span><span id="model-label">Gemini 4 Hydrogen</span><span class="version-badge" title="Версія застосунку">v1.1.0</span></div>
+      <div class="model-chip" title="Модель можна змінити в налаштуваннях"><span class="model-dot"></span><span id="model-label">Gemini 4 Hydrogen</span><span class="version-badge" title="Версія застосунку">v1.2.0</span></div>
       <button class="plain-button" id="preview-toggle">▶ <span>Прев’ю</span></button>
       <button class="icon-button" id="settings-open" aria-label="Налаштування моделі" title="Налаштування">⚙</button>
     </header>
@@ -162,7 +163,10 @@
         <div class="section-label"><span>ПРОВІДНИК</span><button class="open-folder" id="open-folder" type="button" title="Відкрити кореневу папку проєкту">Відкрити</button></div>
         <div class="root-folder" title="Коренева папка проєкту"><span>▾</span><span id="root-folder-name">Мій перший проєкт</span></div>
         <div class="file-tree" id="file-tree"></div>
-        <button class="plain-button add-file" id="add-file">＋ Новий файл</button>
+        <div class="explorer-actions">
+          <button class="plain-button" id="add-file" type="button" title="Створити файл">＋ Файл</button>
+          <button class="plain-button" id="add-folder" type="button" title="Створити папку">＋ Папка</button>
+        </div>
         <div class="file-foot" id="file-foot">Відкрий папку, щоб редагувати й зберігати файли проєкту.</div>
       </aside>
       <section class="editor-area" id="editor-area" aria-label="Редактор коду">
@@ -248,13 +252,14 @@
               name: saved.name || "Мій перший проєкт",
               rootName: saved.rootName || saved.name || "Мій перший проєкт",
               files: Object.assign({}, saved.files),
-              fileList: Array.isArray(saved.fileList) ? saved.fileList : Object.keys(saved.files)
+              fileList: Array.isArray(saved.fileList) ? saved.fileList : Object.keys(saved.files),
+              folders: Array.isArray(saved.folders) ? saved.folders : []
             };
           }
         } catch (error) {
           console.warn("Не вдалося завантажити локальний проєкт.", error);
         }
-        return { name: "Мій перший проєкт", rootName: "Мій перший проєкт", files: Object.assign({}, defaultFiles), fileList: Object.keys(defaultFiles) };
+        return { name: "Мій перший проєкт", rootName: "Мій перший проєкт", files: Object.assign({}, defaultFiles), fileList: Object.keys(defaultFiles), folders: [] };
       }
 
       function saveProject() {
@@ -275,6 +280,16 @@
         return dot >= 0 && editableExtensions.has(name.slice(dot));
       }
 
+      function parseProjectPath(value) {
+        const path = value.trim().replace(/\\/g, "/");
+        const parts = path.split("/");
+        if (!path || path.length > 180 || parts.length > 8 ||
+            parts.some(function (part) { return !part || part === "." || part === ".." || /[:*?"<>|]/.test(part); })) {
+          throw new Error("Перевір назву та шлях.");
+        }
+        return { path: path, parts: parts };
+      }
+
       function updateRootLabel() {
         document.getElementById("root-folder-name").textContent = project.rootName || project.name;
         document.getElementById("root-folder-name").title = project.rootName || project.name;
@@ -290,15 +305,25 @@
         Object.keys(project.files).forEach(function (path) {
           if (!paths.includes(path)) paths.push(path);
         });
+        const folderNodes = new Map([["", root]]);
+        function ensureFolder(path) {
+          if (folderNodes.has(path)) return folderNodes.get(path);
+          const parts = path.split("/");
+          let currentPath = "";
+          let node = root;
+          parts.forEach(function (part) {
+            currentPath = currentPath ? currentPath + "/" + part : part;
+            if (!node.folders[part]) node.folders[part] = { path: currentPath, folders: Object.create(null), files: [] };
+            node = node.folders[part];
+            folderNodes.set(currentPath, node);
+          });
+          return node;
+        }
+        (project.folders || []).forEach(ensureFolder);
         paths.forEach(function (path) {
           const parts = path.split("/");
-          let node = root;
-          parts.slice(0, -1).forEach(function (part, index) {
-            const folderPath = parts.slice(0, index + 1).join("/");
-            if (!node.folders[part]) node.folders[part] = { path: folderPath, folders: Object.create(null), files: [] };
-            node = node.folders[part];
-          });
-          node.files.push({ path: path, name: parts[parts.length - 1] });
+          const parent = parts.slice(0, -1).join("/");
+          ensureFolder(parent).files.push({ path: path, name: parts[parts.length - 1] });
         });
 
         function appendNode(node, depth) {
@@ -355,11 +380,13 @@
         saveProject();
       }
 
-      async function readDirectory(directory, prefix, files, handles, fileList) {
+      async function readDirectory(directory, prefix, files, handles, fileList, folders) {
         for await (const entry of directory.values()) {
           if (entry.kind === "directory") {
             if (!skippedDirectories.has(entry.name.toLowerCase())) {
-              await readDirectory(entry, prefix ? prefix + "/" + entry.name : entry.name, files, handles, fileList);
+              const folderPath = prefix ? prefix + "/" + entry.name : entry.name;
+              folders.push(folderPath);
+              await readDirectory(entry, folderPath, files, handles, fileList, folders);
             }
             continue;
           }
@@ -407,23 +434,32 @@
           const files = {};
           const handles = new Map();
           const fileList = [];
-          await readDirectory(handle, "", files, handles, fileList);
+          const folders = [];
+          await readDirectory(handle, "", files, handles, fileList, folders);
           const restorePaths = [];
+          const restoreFolders = [];
           let changedPaths = [];
+          let changedFolders = [];
           let restoreLocalCopy = false;
           if (project.rootName === handle.name) {
             changedPaths = Object.keys(project.files).filter(function (path) {
               return !Object.prototype.hasOwnProperty.call(files, path) || files[path] !== project.files[path];
             });
-            if (changedPaths.length) {
-              restoreLocalCopy = window.confirm("У локальній копії знайдено " + changedPaths.length +
-                " змінених файла(ів). Відновити локальні версії у вибраній папці? Натисни «Скасувати», щоб відкрити файли з диска.");
+            changedFolders = (project.folders || []).filter(function (path) { return !folders.includes(path); });
+            const localChanges = changedPaths.length + changedFolders.length;
+            if (localChanges) {
+              restoreLocalCopy = window.confirm("У локальній копії знайдено " + localChanges +
+                " змін (файли або папки). Відновити їх у вибраній папці? Натисни «Скасувати», щоб відкрити вміст із диска.");
             }
             if (restoreLocalCopy) {
               changedPaths.forEach(function (path) {
                 files[path] = project.files[path];
                 if (!fileList.includes(path)) fileList.push(path);
                 restorePaths.push(path);
+              });
+              changedFolders.forEach(function (path) {
+                if (!folders.includes(path)) folders.push(path);
+                restoreFolders.push(path);
               });
             }
           }
@@ -461,7 +497,7 @@
           folderImported = false;
           fileHandles = handles;
           collapsedFolders.clear();
-          project = { name: handle.name, rootName: handle.name, files: files, fileList: fileList };
+          project = { name: handle.name, rootName: handle.name, files: files, fileList: fileList, folders: folders };
           if (!fileList.length) project.fileList.push("index.html");
           displayProjectFiles();
           document.getElementById("file-foot").textContent = "Автозбереження до «" + handle.name + "». Пропущено .git і node_modules.";
@@ -473,6 +509,14 @@
             } catch (error) {
               queueDiskSave(path, files[path]);
               console.error("Не вдалося відновити локальну версію файла.", error);
+            }
+          }
+          for (const path of restoreFolders) {
+            try {
+              await createDirectoryOnDisk(path, false);
+            } catch (error) {
+              showToast("Не вдалося відновити папку " + path + ": " + error.message);
+              console.error("Не вдалося відновити локальну папку.", error);
             }
           }
           showToast("Відкрито кореневу папку «" + handle.name + "».");
@@ -492,11 +536,14 @@
         const rootName = firstPath.split("/")[0] || "Імпортований проєкт";
         const files = {};
         const fileList = [];
+        const folders = new Set();
         try {
           for (const file of selected) {
             const relativePath = file.webkitRelativePath ? file.webkitRelativePath.split("/").slice(1).join("/") : file.name;
             if (!relativePath || relativePath.split("/").some(function (part) { return skippedDirectories.has(part.toLowerCase()); })) continue;
             fileList.push(relativePath);
+            const parts = relativePath.split("/");
+            for (let index = 1; index < parts.length; index += 1) folders.add(parts.slice(0, index).join("/"));
             if (isEditableFile(relativePath)) files[relativePath] = await file.text();
           }
         } catch (error) {
@@ -514,7 +561,7 @@
         folderImported = true;
         fileHandles = new Map();
         collapsedFolders.clear();
-        project = { name: rootName, rootName: rootName, files: files, fileList: fileList };
+        project = { name: rootName, rootName: rootName, files: files, fileList: fileList, folders: Array.from(folders) };
         displayProjectFiles();
         document.getElementById("file-foot").textContent = "Імпортована копія. Браузер не може записати її назад — використовуй ↓ для завантаження зміненого файла.";
         event.target.value = "";
@@ -554,6 +601,22 @@
         handles.set(path, handle);
         document.getElementById("save-status").textContent = "● Записано у папку";
         return true;
+      }
+
+      async function createDirectoryOnDisk(path, requestPermission) {
+        if (!directoryHandle) return;
+        const rootHandle = directoryHandle;
+        let permission = await rootHandle.queryPermission({ mode: "readwrite" });
+        if (permission !== "granted" && requestPermission) {
+          permission = await rootHandle.requestPermission({ mode: "readwrite" });
+        }
+        if (permission !== "granted") throw new Error("Немає дозволу на створення папки.");
+        const parts = path.split("/");
+        let directory = rootHandle;
+        for (const part of parts) {
+          if (!part || part === "." || part === "..") throw new Error("Некоректний шлях до папки.");
+          directory = await directory.getDirectoryHandle(part, { create: true });
+        }
       }
 
       function queueDiskSave(path, content) {
@@ -797,22 +860,77 @@
       document.getElementById("add-file").addEventListener("click", function () {
         const name = window.prompt("Шлях і назва нового файла (наприклад, src/about.html):");
         if (!name) return;
-        const safeName = name.trim().replace(/\\/g, "/");
-        const parts = safeName.split("/");
-        if (!safeName || safeName.length > 180 || parts.length > 8 ||
-            parts.some(function (part) { return !part || part === "." || part === ".." || /[:*?"<>|]/.test(part); })) {
-          showToast("Перевір назву та шлях до файла.");
+        let parsed;
+        try {
+          parsed = parseProjectPath(name);
+        } catch (error) {
+          showToast("Не вдалося створити файл: " + error.message);
           return;
         }
-        if (Object.prototype.hasOwnProperty.call(project.files, safeName) || (project.fileList || []).includes(safeName)) {
+        const safeName = parsed.path;
+        if (Object.prototype.hasOwnProperty.call(project.files, safeName) || (project.fileList || []).includes(safeName) ||
+            (project.folders || []).includes(safeName) ||
+            Object.keys(project.files).some(function (path) { return path.indexOf(safeName + "/") === 0; })) {
           showToast("Файл із такою назвою вже існує.");
           return;
         }
+        for (let index = 1; index < parsed.parts.length; index += 1) {
+          const parent = parsed.parts.slice(0, index).join("/");
+          if (Object.prototype.hasOwnProperty.call(project.files, parent)) {
+            showToast("Не вдалося створити файл: шлях містить файл замість папки.");
+            return;
+          }
+        }
         project.files[safeName] = "";
+        project.fileList = project.fileList || [];
+        if (!project.fileList.includes(safeName)) project.fileList.push(safeName);
         collapsedFolders.forEach(function (folder) {
           if (safeName.indexOf(folder + "/") === 0) collapsedFolders.delete(folder);
         });
         switchFile(safeName);
+      });
+      document.getElementById("add-folder").addEventListener("click", async function () {
+        const name = window.prompt("Назва папки (можна вказати шлях, наприклад, src/components):");
+        if (!name) return;
+        let parsed;
+        try {
+          parsed = parseProjectPath(name);
+        } catch (error) {
+          showToast("Не вдалося створити папку: " + error.message);
+          return;
+        }
+        const path = parsed.path;
+        const existsAsFolder = (project.folders || []).includes(path) ||
+          Object.keys(project.files).some(function (filePath) { return filePath.indexOf(path + "/") === 0; });
+        if (existsAsFolder) { showToast("Така папка вже існує."); return; }
+        if (Object.prototype.hasOwnProperty.call(project.files, path) || (project.fileList || []).includes(path)) {
+          showToast("Не вдалося створити папку: файл із такою назвою вже існує.");
+          return;
+        }
+        for (let index = 1; index < parsed.parts.length; index += 1) {
+          const parent = parsed.parts.slice(0, index).join("/");
+          if (Object.prototype.hasOwnProperty.call(project.files, parent)) {
+            showToast("Не вдалося створити папку: шлях містить файл замість папки.");
+            return;
+          }
+        }
+        try {
+          await createDirectoryOnDisk(path, true);
+          project.folders = project.folders || [];
+          for (let index = 1; index <= parsed.parts.length; index += 1) {
+            const parent = parsed.parts.slice(0, index).join("/");
+            if (!project.folders.includes(parent)) project.folders.push(parent);
+            collapsedFolders.delete(parent);
+          }
+          saveProject();
+          renderFiles();
+          showToast(directoryHandle
+            ? "Створено папку: " + path
+            : "Папку додано до локальної копії: " + path);
+        } catch (error) {
+          showToast("Не вдалося створити папку: " + error.message);
+          console.error("Не вдалося створити папку проєкту.", error);
+        }
       });
       document.getElementById("rename-project").addEventListener("click", function () {
         const name = window.prompt("Назва проєкту:", project.name);
