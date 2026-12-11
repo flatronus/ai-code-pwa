@@ -36,6 +36,8 @@
     .top-spacer { flex: 1; }
     .model-chip { display: flex; align-items: center; gap: 8px; padding: 7px 11px; border: 1px solid #393144; border-radius: 8px; background: #201d29; color: #e7d8ff; font-size: 12px; }
     .model-dot { width: 7px; height: 7px; border-radius: 99px; background: var(--purple); box-shadow: 0 0 9px var(--purple); }
+    #model-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .version-badge { flex: none; padding: 3px 6px; border: 1px solid #454650; border-radius: 5px; color: #b6b5c1; font-size: 9px; font-weight: 600; letter-spacing: .02em; }
     .icon-button, .plain-button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: #c4c3ce; cursor: pointer; }
     .icon-button { width: 36px; height: 36px; font-size: 17px; }
     .plain-button { min-height: 34px; padding: 0 11px; font-size: 12px; }
@@ -151,7 +153,7 @@
       <div class="brand"><span class="brand-mark">✳</span> VIBE STUDIO</div>
       <button class="project-name" id="rename-project" title="Перейменувати проєкт">Мій перший проєкт <span aria-hidden="true">⌄</span></button>
       <div class="top-spacer"></div>
-      <div class="model-chip" title="Модель можна змінити в налаштуваннях"><span class="model-dot"></span><span id="model-label">Gemini 4 Hydrogen</span></div>
+      <div class="model-chip" title="Модель можна змінити в налаштуваннях"><span class="model-dot"></span><span id="model-label">Gemini 4 Hydrogen</span><span class="version-badge" title="Версія застосунку">v1.0.0</span></div>
       <button class="plain-button" id="preview-toggle">▶ <span>Прев’ю</span></button>
       <button class="icon-button" id="settings-open" aria-label="Налаштування моделі" title="Налаштування">⚙</button>
     </header>
