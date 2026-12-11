@@ -61,8 +61,14 @@
     .root-folder { width: 100%; border: 0; border-radius: 6px; background: transparent; text-align: left; cursor: pointer; }
     .root-folder.selected { background: #292a34; color: white; }
     .root-folder span:last-child { overflow: hidden; text-overflow: ellipsis; }
+    .folder-row { display: flex; align-items: center; width: 100%; min-width: 0; border-radius: 6px; }
+    .folder-row.selected { background: #292a34; color: white; }
+    .tree-toggle { display: grid; flex: none; place-items: center; width: 17px; height: 26px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: #a6a7b3; cursor: pointer; }
+    .tree-toggle:hover { background: #2a2b33; color: white; }
     .file-row { display: flex; align-items: center; gap: 7px; width: 100%; overflow: hidden; padding: 6px 6px; border: 0; border-radius: 6px; background: transparent; color: #b7b6c1; text-align: left; font-size: 11px; cursor: pointer; white-space: nowrap; }
     .file-row.selected { background: #292a34; color: white; }
+    .folder-row .file-row { flex: 1; width: auto; min-width: 0; gap: 4px; padding: 6px 6px 6px 0; }
+    .folder-row.selected .file-row { color: white; }
     .file-row.folder { color: #c1c0cc; }
     .file-row.file-unavailable { color: #72737f; }
     .file-symbol { flex: none; width: 14px; color: #eda765; font-size: 11px; }
@@ -369,23 +375,38 @@
         function appendNode(node, depth) {
           Object.keys(node.folders).sort().forEach(function (name) {
             const folder = node.folders[name];
-            const button = document.createElement("button");
+            const row = document.createElement("div");
             const isSelected = selectedEntry && selectedEntry.type === "folder" && selectedEntry.path === folder.path;
-            button.className = "file-row folder" + (isSelected ? " selected" : "");
-            button.style.paddingLeft = (6 + depth * 13) + "px";
-            button.setAttribute("aria-expanded", String(!collapsedFolders.has(folder.path)));
+            row.className = "folder-row" + (isSelected ? " selected" : "");
+            row.style.paddingLeft = (2 + depth * 13) + "px";
+            const toggle = document.createElement("button");
+            const isCollapsed = collapsedFolders.has(folder.path);
+            toggle.className = "tree-toggle";
+            toggle.type = "button";
+            toggle.title = (isCollapsed ? "Розгорнути папку " : "Згорнути папку ") + name;
+            toggle.setAttribute("aria-label", toggle.title);
+            toggle.setAttribute("aria-expanded", String(!isCollapsed));
+            toggle.textContent = isCollapsed ? "▸" : "▾";
+            toggle.addEventListener("click", function () {
+              if (collapsedFolders.has(folder.path)) collapsedFolders.delete(folder.path);
+              else collapsedFolders.add(folder.path);
+              renderFiles();
+            });
+            const button = document.createElement("button");
+            button.className = "file-row folder";
+            button.type = "button";
             button.setAttribute("aria-pressed", String(Boolean(isSelected)));
-            button.innerHTML = '<span class="file-symbol">' + (collapsedFolders.has(folder.path) ? "▸" : "▾") + '</span><span class="file-name"></span>';
+            button.innerHTML = '<span class="file-symbol">▰</span><span class="file-name"></span>';
             button.querySelector(".file-name").textContent = name;
             button.addEventListener("click", function () {
               selectedFolderPath = folder.path;
               selectedEntry = { type: "folder", path: folder.path };
-              if (collapsedFolders.has(folder.path)) collapsedFolders.delete(folder.path);
-              else collapsedFolders.add(folder.path);
+              collapsedFolders.delete(folder.path);
               renderFiles();
-              updateExplorerActions();
             });
-            fileTree.appendChild(button);
+            row.appendChild(toggle);
+            row.appendChild(button);
+            fileTree.appendChild(row);
             if (!collapsedFolders.has(folder.path)) appendNode(folder, depth + 1);
           });
           node.files.forEach(function (file) {
