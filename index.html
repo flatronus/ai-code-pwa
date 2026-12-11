@@ -50,14 +50,19 @@
     .rail-bottom { margin-top: auto; }
     .files { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 18px 12px; border-right: 1px solid var(--line); background: #15161c; }
     .section-label { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 0 2px; margin-bottom: 12px; color: #a3a4b0; font-size: 9px; font-weight: 700; letter-spacing: .08em; white-space: nowrap; }
+    .section-label > span:first-child { font-size: 8px; letter-spacing: .04em; }
     .explorer-actions { display: flex; flex: none; align-items: center; gap: 2px; }
-    .explorer-button { display: grid; flex: none; place-items: center; width: 22px; height: 24px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: #a6a7b3; cursor: pointer; }
+    .explorer-button { display: grid; flex: none; place-items: center; width: 20px; height: 24px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: #a6a7b3; cursor: pointer; }
     .explorer-button:hover { background: #2a2b33; color: white; }
+    .explorer-button:disabled { opacity: .35; cursor: not-allowed; }
+    .explorer-button:disabled:hover { background: transparent; color: #a6a7b3; }
     .explorer-button svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.6; }
     .root-folder { display: flex; align-items: center; gap: 7px; overflow: hidden; padding: 7px 5px; margin-bottom: 5px; color: #dedde6; font-size: 11px; font-weight: 650; white-space: nowrap; text-overflow: ellipsis; }
+    .root-folder { width: 100%; border: 0; border-radius: 6px; background: transparent; text-align: left; cursor: pointer; }
+    .root-folder.selected { background: #292a34; color: white; }
     .root-folder span:last-child { overflow: hidden; text-overflow: ellipsis; }
     .file-row { display: flex; align-items: center; gap: 7px; width: 100%; overflow: hidden; padding: 6px 6px; border: 0; border-radius: 6px; background: transparent; color: #b7b6c1; text-align: left; font-size: 11px; cursor: pointer; white-space: nowrap; }
-    .file-row.active { background: #27282f; color: white; }
+    .file-row.selected { background: #292a34; color: white; }
     .file-row.folder { color: #c1c0cc; }
     .file-row.file-unavailable { color: #72737f; }
     .file-symbol { flex: none; width: 14px; color: #eda765; font-size: 11px; }
@@ -150,7 +155,7 @@
       <div class="brand"><span class="brand-mark">✳</span> VIBE STUDIO</div>
       <button class="project-name" id="rename-project" title="Перейменувати проєкт">Без назви <span aria-hidden="true">⌄</span></button>
       <div class="top-spacer"></div>
-      <div class="model-chip" title="Модель можна змінити в налаштуваннях"><span class="model-dot"></span><span id="model-label">Gemini 4 Hydrogen</span><span class="version-badge" title="Версія застосунку">v1.3.0</span></div>
+      <div class="model-chip" title="Модель можна змінити в налаштуваннях"><span class="model-dot"></span><span id="model-label">Gemini 4 Hydrogen</span><span class="version-badge" title="Версія застосунку">v1.4.0</span></div>
       <button class="plain-button" id="preview-toggle">▶ <span>Прев’ю</span></button>
       <button class="icon-button" id="settings-open" aria-label="Налаштування моделі" title="Налаштування">⚙</button>
     </header>
@@ -174,9 +179,12 @@
             <button class="explorer-button" id="open-folder" type="button" title="Відкрити кореневу папку проєкту" aria-label="Відкрити папку проєкту">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M3 11h18"/></svg>
             </button>
+            <button class="explorer-button" id="delete-entry" type="button" title="Видалити вибраний файл або папку" aria-label="Видалити вибраний файл або папку" disabled>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3"/></svg>
+            </button>
           </div>
         </div>
-        <div class="root-folder" title="Коренева папка проєкту"><span>▾</span><span id="root-folder-name">Папку не відкрито</span></div>
+        <button class="root-folder" id="root-folder-select" type="button" title="Вибрати кореневу папку"><span>▾</span><span id="root-folder-name">Папку не відкрито</span></button>
         <div class="file-tree" id="file-tree"></div>
         <div class="file-foot" id="file-foot">Відкрий папку, щоб редагувати й зберігати файли проєкту.</div>
       </aside>
@@ -246,7 +254,10 @@
       let fileHandles = new Map();
       const saveTimers = new Map();
       const pendingDiskWrites = new Map();
+      const inFlightDiskWrites = new Map();
       const collapsedFolders = new Set();
+      let selectedFolderPath = "";
+      let selectedEntry = null;
       const editor = document.getElementById("code-editor");
       const fileTree = document.getElementById("file-tree");
       const chat = document.getElementById("chat");
@@ -326,6 +337,9 @@
 
       function renderFiles() {
         fileTree.replaceChildren();
+        const rootFolder = document.getElementById("root-folder-select");
+        rootFolder.classList.toggle("selected", selectedEntry && selectedEntry.type === "folder" && selectedEntry.path === "");
+        rootFolder.setAttribute("aria-pressed", String(Boolean(selectedEntry && selectedEntry.type === "folder" && selectedEntry.path === "")));
         const root = { folders: Object.create(null), files: [] };
         const paths = Array.from(new Set(project.fileList || Object.keys(project.files))).sort();
         Object.keys(project.files).forEach(function (path) {
@@ -356,15 +370,20 @@
           Object.keys(node.folders).sort().forEach(function (name) {
             const folder = node.folders[name];
             const button = document.createElement("button");
-            button.className = "file-row folder";
+            const isSelected = selectedEntry && selectedEntry.type === "folder" && selectedEntry.path === folder.path;
+            button.className = "file-row folder" + (isSelected ? " selected" : "");
             button.style.paddingLeft = (6 + depth * 13) + "px";
             button.setAttribute("aria-expanded", String(!collapsedFolders.has(folder.path)));
+            button.setAttribute("aria-pressed", String(Boolean(isSelected)));
             button.innerHTML = '<span class="file-symbol">' + (collapsedFolders.has(folder.path) ? "▸" : "▾") + '</span><span class="file-name"></span>';
             button.querySelector(".file-name").textContent = name;
             button.addEventListener("click", function () {
+              selectedFolderPath = folder.path;
+              selectedEntry = { type: "folder", path: folder.path };
               if (collapsedFolders.has(folder.path)) collapsedFolders.delete(folder.path);
               else collapsedFolders.add(folder.path);
               renderFiles();
+              updateExplorerActions();
             });
             fileTree.appendChild(button);
             if (!collapsedFolders.has(folder.path)) appendNode(folder, depth + 1);
@@ -372,14 +391,22 @@
           node.files.forEach(function (file) {
             const button = document.createElement("button");
             const editable = Object.prototype.hasOwnProperty.call(project.files, file.path);
-            button.className = "file-row" + (file.path === activeFile ? " active" : "") + (editable ? "" : " file-unavailable");
+            const isSelected = selectedEntry && selectedEntry.type === "file" && selectedEntry.path === file.path;
+            button.className = "file-row" + (isSelected ? " selected" : "") + (editable ? "" : " file-unavailable");
             button.dataset.file = file.path;
             button.style.paddingLeft = (6 + depth * 13) + "px";
             button.innerHTML = '<span class="file-symbol">●</span><span class="file-name"></span>';
             button.querySelector(".file-name").textContent = file.name;
             button.title = file.path;
+            button.setAttribute("aria-pressed", String(Boolean(isSelected)));
             button.addEventListener("click", function () {
-              if (!editable) { showToast("Цей бінарний файл видно у провіднику, але редактор його не відкриває."); return; }
+              selectedFolderPath = file.path.split("/").slice(0, -1).join("/");
+              selectedEntry = { type: "file", path: file.path };
+              if (!editable) {
+                renderFiles();
+                showToast("Бінарний файл вибрано для видалення; редактор його не відкриває.");
+                return;
+              }
               switchFile(file.path);
             });
             fileTree.appendChild(button);
@@ -392,6 +419,14 @@
           empty.className = "tree-empty";
           empty.textContent = project.source === "filesystem" ? "Папка порожня. Створи файл або папку." : "Відкрий папку проєкту, щоб побачити її файли.";
           fileTree.appendChild(empty);
+        }
+        updateExplorerActions();
+      }
+
+      function updateExplorerActions() {
+        const deleteButton = document.getElementById("delete-entry");
+        if (deleteButton) {
+          deleteButton.disabled = !selectedEntry || (selectedEntry.type === "folder" && !selectedEntry.path);
         }
       }
 
@@ -412,6 +447,8 @@
           queueDiskSave(activeFile, editor.value);
         }
         activeFile = name;
+        selectedFolderPath = name.split("/").slice(0, -1).join("/");
+        selectedEntry = { type: "file", path: name };
         editor.value = project.files[name];
         updateEditorAvailability();
         const extension = name.split(".").pop().toLowerCase();
@@ -448,6 +485,8 @@
 
       function displayProjectFiles() {
         activeFile = selectProjectFile(project.files);
+        selectedFolderPath = activeFile ? activeFile.split("/").slice(0, -1).join("/") : "";
+        selectedEntry = activeFile ? { type: "file", path: activeFile } : { type: "folder", path: "" };
         editor.value = project.files[activeFile] || "";
         updateEditorAvailability();
         document.getElementById("rename-project").firstChild.textContent = project.name + " ";
@@ -638,6 +677,24 @@
         return true;
       }
 
+      function writeFileTracked(path, content, requestPermission) {
+        const write = writeFileToDirectory(path, content, requestPermission);
+        let writes = inFlightDiskWrites.get(path);
+        if (!writes) {
+          writes = new Set();
+          inFlightDiskWrites.set(path, writes);
+        }
+        writes.add(write);
+        write.then(function () {
+          writes.delete(write);
+          if (!writes.size) inFlightDiskWrites.delete(path);
+        }, function () {
+          writes.delete(write);
+          if (!writes.size) inFlightDiskWrites.delete(path);
+        });
+        return write;
+      }
+
       async function createDirectoryOnDisk(path, requestPermission) {
         if (!directoryHandle) return;
         const rootHandle = directoryHandle;
@@ -654,6 +711,22 @@
         }
       }
 
+      async function removeEntryFromDisk(path, type) {
+        if (!directoryHandle) return;
+        const rootHandle = directoryHandle;
+        let permission = await rootHandle.queryPermission({ mode: "readwrite" });
+        if (permission !== "granted") permission = await rootHandle.requestPermission({ mode: "readwrite" });
+        if (permission !== "granted") throw new Error("Немає дозволу на видалення.");
+        const parts = path.split("/");
+        if (parts.some(function (part) { return !part || part === "." || part === ".."; })) {
+          throw new Error("Некоректний шлях.");
+        }
+        let parent = rootHandle;
+        for (const folder of parts.slice(0, -1)) parent = await parent.getDirectoryHandle(folder);
+        if (type === "folder") await parent.removeEntry(parts[parts.length - 1], { recursive: true });
+        else await parent.removeEntry(parts[parts.length - 1]);
+      }
+
       function queueDiskSave(path, content) {
         if (!directoryHandle) return;
         pendingDiskWrites.set(path, content);
@@ -663,7 +736,7 @@
           saveTimers.delete(path);
           const contentToWrite = pendingDiskWrites.get(path);
           try {
-            const written = await writeFileToDirectory(path, contentToWrite, false);
+            const written = await writeFileTracked(path, contentToWrite, false);
             if (written && pendingDiskWrites.get(path) === contentToWrite) pendingDiskWrites.delete(path);
             if (!written) document.getElementById("save-status").textContent = "● Натисни ✓ для запису";
           } catch (error) {
@@ -690,7 +763,7 @@
           return;
         }
         try {
-          const written = await writeFileToDirectory(activeFile, editor.value, true);
+          const written = await writeFileTracked(activeFile, editor.value, true);
           if (!written) throw new Error("Дозвіл на запис відхилено.");
           pendingDiskWrites.delete(activeFile);
           window.clearTimeout(saveTimers.get(activeFile));
@@ -821,6 +894,8 @@
       }
 
       activeFile = selectProjectFile(project.files);
+      selectedFolderPath = activeFile ? activeFile.split("/").slice(0, -1).join("/") : "";
+      selectedEntry = activeFile ? { type: "file", path: activeFile } : { type: "folder", path: "" };
       editor.value = project.files[activeFile] || "";
       document.getElementById("rename-project").firstChild.textContent = project.name + " ";
       updateEditorAvailability();
@@ -854,6 +929,11 @@
       });
       document.getElementById("open-folder").addEventListener("click", openProjectFolder);
       document.getElementById("folder-input").addEventListener("change", importSelectedFolder);
+      document.getElementById("root-folder-select").addEventListener("click", function () {
+        selectedFolderPath = "";
+        selectedEntry = { type: "folder", path: "" };
+        renderFiles();
+      });
       document.getElementById("files-toggle").addEventListener("click", function () {
         document.querySelector(".files").classList.toggle("mobile-open");
       });
@@ -899,7 +979,7 @@
         }
       });
       document.getElementById("add-file").addEventListener("click", async function () {
-        const name = window.prompt("Шлях і назва нового файла (наприклад, src/about.html):");
+        const name = window.prompt("Назва файла у вибраній папці (можна вказати вкладений шлях):");
         if (!name) return;
         let parsed;
         try {
@@ -908,15 +988,22 @@
           showToast("Не вдалося створити файл: " + error.message);
           return;
         }
-        const safeName = parsed.path;
+        let fullPath;
+        try {
+          fullPath = parseProjectPath(selectedFolderPath ? selectedFolderPath + "/" + parsed.path : parsed.path);
+        } catch (error) {
+          showToast("Не вдалося створити файл: " + error.message);
+          return;
+        }
+        const safeName = fullPath.path;
         if (Object.prototype.hasOwnProperty.call(project.files, safeName) || (project.fileList || []).includes(safeName) ||
             (project.folders || []).includes(safeName) ||
             Object.keys(project.files).some(function (path) { return path.indexOf(safeName + "/") === 0; })) {
           showToast("Файл із такою назвою вже існує.");
           return;
         }
-        for (let index = 1; index < parsed.parts.length; index += 1) {
-          const parent = parsed.parts.slice(0, index).join("/");
+        for (let index = 1; index < fullPath.parts.length; index += 1) {
+          const parent = fullPath.parts.slice(0, index).join("/");
           if (Object.prototype.hasOwnProperty.call(project.files, parent)) {
             showToast("Не вдалося створити файл: шлях містить файл замість папки.");
             return;
@@ -932,7 +1019,7 @@
         await saveActiveFile(false);
       });
       document.getElementById("add-folder").addEventListener("click", async function () {
-        const name = window.prompt("Назва папки (можна вказати шлях, наприклад, src/components):");
+        const name = window.prompt("Назва папки всередині вибраної (можна вказати вкладений шлях):");
         if (!name) return;
         let parsed;
         try {
@@ -941,7 +1028,14 @@
           showToast("Не вдалося створити папку: " + error.message);
           return;
         }
-        const path = parsed.path;
+        let fullPath;
+        try {
+          fullPath = parseProjectPath(selectedFolderPath ? selectedFolderPath + "/" + parsed.path : parsed.path);
+        } catch (error) {
+          showToast("Не вдалося створити папку: " + error.message);
+          return;
+        }
+        const path = fullPath.path;
         const existsAsFolder = (project.folders || []).includes(path) ||
           Object.keys(project.files).some(function (filePath) { return filePath.indexOf(path + "/") === 0; });
         if (existsAsFolder) { showToast("Така папка вже існує."); return; }
@@ -949,8 +1043,8 @@
           showToast("Не вдалося створити папку: файл із такою назвою вже існує.");
           return;
         }
-        for (let index = 1; index < parsed.parts.length; index += 1) {
-          const parent = parsed.parts.slice(0, index).join("/");
+        for (let index = 1; index < fullPath.parts.length; index += 1) {
+          const parent = fullPath.parts.slice(0, index).join("/");
           if (Object.prototype.hasOwnProperty.call(project.files, parent)) {
             showToast("Не вдалося створити папку: шлях містить файл замість папки.");
             return;
@@ -959,11 +1053,13 @@
         try {
           await createDirectoryOnDisk(path, true);
           project.folders = project.folders || [];
-          for (let index = 1; index <= parsed.parts.length; index += 1) {
-            const parent = parsed.parts.slice(0, index).join("/");
+          for (let index = 1; index <= fullPath.parts.length; index += 1) {
+            const parent = fullPath.parts.slice(0, index).join("/");
             if (!project.folders.includes(parent)) project.folders.push(parent);
             collapsedFolders.delete(parent);
           }
+          selectedFolderPath = path;
+          selectedEntry = { type: "folder", path: path };
           saveProject();
           renderFiles();
           showToast(directoryHandle
@@ -973,6 +1069,77 @@
           showToast("Не вдалося створити папку: " + error.message);
           console.error("Не вдалося створити папку проєкту.", error);
         }
+      });
+      document.getElementById("delete-entry").addEventListener("click", async function () {
+        if (!selectedEntry || (selectedEntry.type === "folder" && !selectedEntry.path)) return;
+        const target = { type: selectedEntry.type, path: selectedEntry.path };
+        const label = target.path.split("/").pop();
+        const description = target.type === "folder" ? "папку й увесь її вміст" : "файл";
+        if (!window.confirm("Видалити " + description + " «" + target.path + "»? Цю дію не можна скасувати.")) return;
+
+        const targetPrefix = target.type === "folder" ? target.path + "/" : null;
+        const pendingPaths = Array.from(pendingDiskWrites.keys()).filter(function (path) {
+          return path === target.path || (targetPrefix && path.indexOf(targetPrefix) === 0);
+        });
+        pendingPaths.forEach(function (path) {
+          window.clearTimeout(saveTimers.get(path));
+          saveTimers.delete(path);
+        });
+        const inFlightWrites = [];
+        inFlightDiskWrites.forEach(function (writes, path) {
+          if (path === target.path || (targetPrefix && path.indexOf(targetPrefix) === 0)) {
+            writes.forEach(function (write) { inFlightWrites.push(write.catch(function () {})); });
+          }
+        });
+        await Promise.all(inFlightWrites);
+        const pendingEntries = pendingPaths.map(function (path) {
+          return [path, pendingDiskWrites.get(path)];
+        }).filter(function (entry) { return entry[1] !== undefined; });
+        pendingPaths.forEach(function (path) {
+          pendingDiskWrites.delete(path);
+        });
+
+        try {
+          await removeEntryFromDisk(target.path, target.type);
+        } catch (error) {
+          pendingEntries.forEach(function (entry) { queueDiskSave(entry[0], entry[1]); });
+          showToast("Не вдалося видалити «" + label + "»: " + error.message);
+          console.error("Не вдалося видалити елемент проєкту.", error);
+          return;
+        }
+
+        if (target.type === "folder") {
+          project.folders = (project.folders || []).filter(function (path) { return path !== target.path && path.indexOf(targetPrefix) !== 0; });
+          project.fileList = (project.fileList || []).filter(function (path) { return path.indexOf(targetPrefix) !== 0; });
+          Object.keys(project.files).forEach(function (path) {
+            if (path.indexOf(targetPrefix) === 0) delete project.files[path];
+          });
+          Array.from(fileHandles.keys()).forEach(function (path) {
+            if (path.indexOf(targetPrefix) === 0) fileHandles.delete(path);
+          });
+          Array.from(collapsedFolders).forEach(function (path) {
+            if (path === target.path || path.indexOf(targetPrefix) === 0) collapsedFolders.delete(path);
+          });
+        } else {
+          delete project.files[target.path];
+          project.fileList = (project.fileList || []).filter(function (path) { return path !== target.path; });
+          fileHandles.delete(target.path);
+        }
+
+        const activeWasDeleted = activeFile === target.path || (targetPrefix && activeFile.indexOf(targetPrefix) === 0);
+        if (activeWasDeleted) {
+          activeFile = selectProjectFile(project.files);
+          editor.value = project.files[activeFile] || "";
+          updateEditorAvailability();
+          updateLines();
+        }
+        selectedFolderPath = target.path.split("/").slice(0, -1).join("/");
+        selectedEntry = { type: "folder", path: selectedFolderPath };
+        saveProject();
+        renderFiles();
+        showToast(directoryHandle
+          ? "Видалено: " + target.path
+          : "Видалено з локальної копії: " + target.path);
       });
       document.getElementById("rename-project").addEventListener("click", function () {
         const name = window.prompt("Назва проєкту:", project.name);
