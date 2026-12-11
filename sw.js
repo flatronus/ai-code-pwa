@@ -1,4 +1,4 @@
-const CACHE_NAME = "vibe-studio-v1";
+const CACHE_NAME = "vibe-studio-v1.1";
 const APP_SHELL = ["./", "./index.html", "./manifest.webmanifest", "./icon.svg"];
 
 self.addEventListener("install", (event) => {

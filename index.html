@@ -47,17 +47,23 @@
     .rail-button { position: relative; width: 38px; height: 38px; border: 0; border-radius: 9px; background: transparent; color: #858694; font-size: 17px; cursor: pointer; }
     .rail-button.active { color: var(--lime); background: #282b20; }
     .rail-bottom { margin-top: auto; }
-    .files { min-width: 0; padding: 18px 12px; border-right: 1px solid var(--line); background: #15161c; }
-    .section-label { display: flex; align-items: center; justify-content: space-between; padding: 0 6px; margin-bottom: 16px; color: #a3a4b0; font-size: 10px; font-weight: 700; letter-spacing: .12em; }
-    .file-row { display: flex; align-items: center; gap: 9px; width: 100%; padding: 9px 10px; border: 0; border-radius: 7px; background: transparent; color: #b7b6c1; text-align: left; font-size: 12px; cursor: pointer; }
+    .files { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 18px 12px; border-right: 1px solid var(--line); background: #15161c; }
+    .section-label { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 4px; margin-bottom: 12px; color: #a3a4b0; font-size: 10px; font-weight: 700; letter-spacing: .1em; }
+    .open-folder { flex: none; padding: 5px 7px; border: 1px solid var(--line); border-radius: 6px; background: #202127; color: #d3d2dc; font-size: 10px; letter-spacing: 0; cursor: pointer; }
+    .open-folder:hover { border-color: #555664; color: white; }
+    .root-folder { display: flex; align-items: center; gap: 7px; overflow: hidden; padding: 7px 5px; margin-bottom: 5px; color: #dedde6; font-size: 11px; font-weight: 650; white-space: nowrap; text-overflow: ellipsis; }
+    .root-folder span:last-child { overflow: hidden; text-overflow: ellipsis; }
+    .file-row { display: flex; align-items: center; gap: 7px; width: 100%; overflow: hidden; padding: 6px 6px; border: 0; border-radius: 6px; background: transparent; color: #b7b6c1; text-align: left; font-size: 11px; cursor: pointer; white-space: nowrap; }
     .file-row.active { background: #27282f; color: white; }
-    .file-symbol { width: 14px; color: #eda765; font-size: 11px; }
+    .file-row.folder { color: #c1c0cc; }
+    .file-row.file-unavailable { color: #72737f; }
+    .file-symbol { flex: none; width: 14px; color: #eda765; font-size: 11px; }
+    .file-name { overflow: hidden; text-overflow: ellipsis; }
     .file-row[data-file$=".css"] .file-symbol { color: #8db4ff; }
     .file-row[data-file$=".js"] .file-symbol { color: #f5d365; }
-    .file-tree { display: grid; gap: 3px; }
-    .add-file { width: 100%; margin-top: 9px; color: #82838f; }
-    .file-foot { position: absolute; bottom: 17px; max-width: 190px; color: #666875; font-size: 10px; line-height: 1.5; }
-    .files { position: relative; }
+    .file-tree { display: grid; flex: 1; align-content: start; gap: 3px; min-height: 0; overflow: auto; }
+    .add-file { flex: none; width: 100%; margin-top: 9px; color: #82838f; }
+    .file-foot { flex: none; margin-top: 12px; color: #666875; font-size: 10px; line-height: 1.5; }
     .editor-area { display: grid; grid-template-rows: 42px minmax(0, 1fr) 32px; min-width: 0; min-height: 0; background: #101116; }
     .editor-toolbar { display: flex; align-items: center; gap: 8px; padding: 0 14px; border-bottom: 1px solid var(--line); background: #14151b; }
     .tab { display: flex; align-items: center; gap: 8px; height: 100%; padding: 0 12px; border-bottom: 2px solid var(--lime); color: #e5e4ec; font-size: 12px; }
@@ -76,13 +82,6 @@
     .assistant-head { display: flex; align-items: center; justify-content: space-between; padding: 0 16px; border-bottom: 1px solid var(--line); font-size: 13px; font-weight: 650; }
     .assistant-head small { color: var(--muted); font-size: 10px; font-weight: 400; }
     .chat { overflow-y: auto; padding: 18px 15px; }
-    .welcome { padding: 12px 3px 20px; }
-    .spark { display: grid; place-items: center; width: 36px; height: 36px; margin-bottom: 15px; border: 1px solid #3b3650; border-radius: 12px; background: #242132; color: var(--purple); font-size: 18px; }
-    .welcome h2 { margin: 0 0 8px; font-size: 16px; letter-spacing: -.03em; }
-    .welcome p { margin: 0; color: #a1a1ad; font-size: 12px; line-height: 1.65; }
-    .suggestions { display: grid; gap: 8px; margin-top: 16px; }
-    .suggestion { padding: 10px 11px; border: 1px solid #30313b; border-radius: 9px; background: #1b1c23; color: #c4c3cd; text-align: left; font-size: 11px; line-height: 1.45; cursor: pointer; }
-    .suggestion:hover { border-color: #69617d; color: white; }
     .message { margin: 12px 0; padding: 11px 12px; border-radius: 10px; font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; white-space: pre-wrap; }
     .message.user { margin-left: 24px; background: #292a34; color: #eeedf4; }
     .message.assistant { border: 1px solid #30313b; background: #1b1c23; color: #d0cfda; }
@@ -125,15 +124,11 @@
       .workspace { grid-template-columns: 48px minmax(0, 1fr); grid-template-rows: minmax(220px, 1fr) minmax(260px, .9fr); }
       .rail { grid-row: 1 / 3; }
       .files { display: none; }
+      .files.mobile-open { position: fixed; z-index: 3; top: 58px; bottom: 0; left: 48px; display: flex; width: min(250px, calc(100vw - 48px)); box-shadow: 12px 0 28px #0008; }
       .editor-area { grid-column: 2; grid-row: 1; }
       aside.assistant { grid-column: 2; grid-row: 2; border-top: 1px solid var(--line); border-left: 0; }
       .assistant-head { height: 43px; }
       .chat { padding: 10px 13px; }
-      .welcome { padding: 7px 3px 12px; }
-      .welcome h2 { font-size: 14px; }
-      .welcome p { font-size: 11px; }
-      .suggestions { grid-template-columns: 1fr 1fr; }
-      .suggestion { font-size: 10px; }
       .chat-compose { padding: 9px 11px; }
       #prompt { min-height: 42px; }
       .hint { display: none; }
@@ -143,7 +138,6 @@
       .model-chip { gap: 6px; max-width: 120px; overflow: hidden; white-space: nowrap; }
       .topbar .plain-button { width: 34px; padding: 0; overflow: hidden; font-size: 0; }
       .topbar .plain-button::before { content: "▶"; font-size: 11px; }
-      .suggestions { grid-template-columns: 1fr; }
     }
   </style>
 </head>
@@ -153,28 +147,30 @@
       <div class="brand"><span class="brand-mark">✳</span> VIBE STUDIO</div>
       <button class="project-name" id="rename-project" title="Перейменувати проєкт">Мій перший проєкт <span aria-hidden="true">⌄</span></button>
       <div class="top-spacer"></div>
-      <div class="model-chip" title="Модель можна змінити в налаштуваннях"><span class="model-dot"></span><span id="model-label">Gemini 4 Hydrogen</span><span class="version-badge" title="Версія застосунку">v1.0.0</span></div>
+      <div class="model-chip" title="Модель можна змінити в налаштуваннях"><span class="model-dot"></span><span id="model-label">Gemini 4 Hydrogen</span><span class="version-badge" title="Версія застосунку">v1.1.0</span></div>
       <button class="plain-button" id="preview-toggle">▶ <span>Прев’ю</span></button>
       <button class="icon-button" id="settings-open" aria-label="Налаштування моделі" title="Налаштування">⚙</button>
     </header>
     <main class="workspace">
       <nav class="rail" aria-label="Навігація">
         <button class="rail-button active" title="Редактор" aria-label="Редактор">⌘</button>
-        <button class="rail-button" title="Файли" aria-label="Файли">▤</button>
+        <button class="rail-button" id="files-toggle" title="Провідник файлів" aria-label="Провідник файлів">▤</button>
         <button class="rail-button" title="Історія чату" aria-label="Історія чату">◷</button>
         <button class="rail-button rail-bottom" id="install-button" title="Встановити застосунок" aria-label="Встановити застосунок">⇩</button>
       </nav>
       <aside class="files">
-        <div class="section-label"><span>ФАЙЛИ ПРОЄКТУ</span><span>⌄</span></div>
+        <div class="section-label"><span>ПРОВІДНИК</span><button class="open-folder" id="open-folder" type="button" title="Відкрити кореневу папку проєкту">Відкрити</button></div>
+        <div class="root-folder" title="Коренева папка проєкту"><span>▾</span><span id="root-folder-name">Мій перший проєкт</span></div>
         <div class="file-tree" id="file-tree"></div>
         <button class="plain-button add-file" id="add-file">＋ Новий файл</button>
-        <div class="file-foot">Файли автоматично зберігаються на цьому пристрої.</div>
+        <div class="file-foot" id="file-foot">Відкрий папку, щоб редагувати й зберігати файли проєкту.</div>
       </aside>
       <section class="editor-area" id="editor-area" aria-label="Редактор коду">
         <div class="editor-toolbar">
           <div class="tab"><span class="tab-icon">◈</span><span id="active-file-label">index.html</span></div>
           <div class="toolbar-spacer"></div>
-          <button class="icon-button" id="download-button" title="Завантажити файл" aria-label="Завантажити файл">↓</button>
+          <button class="icon-button" id="save-file" title="Зберегти у відкриту папку (Ctrl+S)" aria-label="Зберегти файл">✓</button>
+          <button class="icon-button" id="download-button" title="Завантажити копію файла" aria-label="Завантажити файл">↓</button>
         </div>
         <div class="editor-wrap">
           <div class="line-numbers" id="line-numbers" aria-hidden="true">1</div>
@@ -186,16 +182,6 @@
       <aside class="assistant">
         <div class="assistant-head"><span>✳ AI-асистент</span><small>готовий допомогти</small></div>
         <div class="chat" id="chat">
-          <div class="welcome" id="welcome">
-            <div class="spark">✳</div>
-            <h2>Почнімо створювати ✨</h2>
-            <p>Опиши ідею — я допоможу перетворити її на код. Можна попросити пояснити або змінити відкритий файл.</p>
-            <div class="suggestions">
-              <button class="suggestion">Зроби стильну сторінку-портфоліо</button>
-              <button class="suggestion">Поясни, як працює цей код</button>
-              <button class="suggestion">Додай адаптивний дизайн для телефона</button>
-            </div>
-          </div>
           <div id="messages"></div>
         </div>
         <form class="chat-compose" id="chat-form">
@@ -223,6 +209,7 @@
     </div>
   </div>
   <div class="toast" id="toast" role="status"></div>
+  <input id="folder-input" type="file" webkitdirectory multiple hidden>
   <script>
     (function () {
       "use strict";
@@ -232,11 +219,19 @@
         "script.js": "// Логіка проєкту\n"
       };
       const storeKey = "vibe-studio-project-v1";
+      const editableExtensions = new Set([".html", ".htm", ".css", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".json", ".md", ".txt", ".py", ".java", ".kt", ".cs", ".csproj", ".sln", ".xml", ".yaml", ".yml", ".toml", ".properties", ".sh", ".sql", ".php", ".go", ".rs", ".rb", ".c", ".h", ".cpp", ".hpp", ".vue", ".svelte", ".dart", ".swift", ".gradle", ".gitignore", ".env"]);
+      const skippedDirectories = new Set([".git", "node_modules"]);
       let project = loadProject();
       let activeFile = "index.html";
       let apiKey = "";
       let modelName = "gemini-4-hydrogen";
       let installPrompt = null;
+      let directoryHandle = null;
+      let folderImported = false;
+      let fileHandles = new Map();
+      const saveTimers = new Map();
+      const pendingDiskWrites = new Map();
+      const collapsedFolders = new Set();
       const editor = document.getElementById("code-editor");
       const fileTree = document.getElementById("file-tree");
       const chat = document.getElementById("chat");
@@ -249,18 +244,23 @@
         try {
           const saved = JSON.parse(localStorage.getItem(storeKey));
           if (saved && saved.files && typeof saved.files === "object") {
-            return { name: saved.name || "Мій перший проєкт", files: Object.assign({}, defaultFiles, saved.files) };
+            return {
+              name: saved.name || "Мій перший проєкт",
+              rootName: saved.rootName || saved.name || "Мій перший проєкт",
+              files: Object.assign({}, saved.files),
+              fileList: Array.isArray(saved.fileList) ? saved.fileList : Object.keys(saved.files)
+            };
           }
         } catch (error) {
           console.warn("Не вдалося завантажити локальний проєкт.", error);
         }
-        return { name: "Мій перший проєкт", files: Object.assign({}, defaultFiles) };
+        return { name: "Мій перший проєкт", rootName: "Мій перший проєкт", files: Object.assign({}, defaultFiles), fileList: Object.keys(defaultFiles) };
       }
 
       function saveProject() {
         try {
           localStorage.setItem(storeKey, JSON.stringify(project));
-          document.getElementById("save-status").textContent = "● Збережено";
+          document.getElementById("save-status").textContent = directoryHandle ? "● Локальна копія" : "● Локально збережено";
         } catch (error) {
           document.getElementById("save-status").textContent = "● Не збережено";
           showToast("Не вдалося зберегти проєкт у браузері.");
@@ -268,30 +268,337 @@
         }
       }
 
+      function isEditableFile(path) {
+        const name = path.split("/").pop().toLowerCase();
+        const dot = name.lastIndexOf(".");
+        if (["dockerfile", "makefile", "procfile", "license"].includes(name)) return true;
+        return dot >= 0 && editableExtensions.has(name.slice(dot));
+      }
+
+      function updateRootLabel() {
+        document.getElementById("root-folder-name").textContent = project.rootName || project.name;
+        document.getElementById("root-folder-name").title = project.rootName || project.name;
+        document.getElementById("file-foot").textContent = directoryHandle
+          ? "Автозбереження до папки «" + project.rootName + "». ✓ — записати зараз."
+          : "Зміни зберігаються локально. Відкрий папку для синхронізації з файлами.";
+      }
+
       function renderFiles() {
         fileTree.replaceChildren();
-        Object.keys(project.files).forEach(function (name) {
-          const button = document.createElement("button");
-          button.className = "file-row" + (name === activeFile ? " active" : "");
-          button.dataset.file = name;
-          button.innerHTML = '<span class="file-symbol">●</span><span></span>';
-          button.querySelector("span:last-child").textContent = name;
-          button.addEventListener("click", function () { switchFile(name); });
-          fileTree.appendChild(button);
+        const root = { folders: Object.create(null), files: [] };
+        const paths = Array.from(new Set(project.fileList || Object.keys(project.files))).sort();
+        Object.keys(project.files).forEach(function (path) {
+          if (!paths.includes(path)) paths.push(path);
         });
+        paths.forEach(function (path) {
+          const parts = path.split("/");
+          let node = root;
+          parts.slice(0, -1).forEach(function (part, index) {
+            const folderPath = parts.slice(0, index + 1).join("/");
+            if (!node.folders[part]) node.folders[part] = { path: folderPath, folders: Object.create(null), files: [] };
+            node = node.folders[part];
+          });
+          node.files.push({ path: path, name: parts[parts.length - 1] });
+        });
+
+        function appendNode(node, depth) {
+          Object.keys(node.folders).sort().forEach(function (name) {
+            const folder = node.folders[name];
+            const button = document.createElement("button");
+            button.className = "file-row folder";
+            button.style.paddingLeft = (6 + depth * 13) + "px";
+            button.setAttribute("aria-expanded", String(!collapsedFolders.has(folder.path)));
+            button.innerHTML = '<span class="file-symbol">' + (collapsedFolders.has(folder.path) ? "▸" : "▾") + '</span><span class="file-name"></span>';
+            button.querySelector(".file-name").textContent = name;
+            button.addEventListener("click", function () {
+              if (collapsedFolders.has(folder.path)) collapsedFolders.delete(folder.path);
+              else collapsedFolders.add(folder.path);
+              renderFiles();
+            });
+            fileTree.appendChild(button);
+            if (!collapsedFolders.has(folder.path)) appendNode(folder, depth + 1);
+          });
+          node.files.forEach(function (file) {
+            const button = document.createElement("button");
+            const editable = Object.prototype.hasOwnProperty.call(project.files, file.path);
+            button.className = "file-row" + (file.path === activeFile ? " active" : "") + (editable ? "" : " file-unavailable");
+            button.dataset.file = file.path;
+            button.style.paddingLeft = (6 + depth * 13) + "px";
+            button.innerHTML = '<span class="file-symbol">●</span><span class="file-name"></span>';
+            button.querySelector(".file-name").textContent = file.name;
+            button.title = file.path;
+            button.addEventListener("click", function () {
+              if (!editable) { showToast("Цей бінарний файл видно у провіднику, але редактор його не відкриває."); return; }
+              switchFile(file.path);
+            });
+            fileTree.appendChild(button);
+          });
+        }
+
+        appendNode(root, 0);
       }
 
       function switchFile(name) {
         if (!Object.prototype.hasOwnProperty.call(project.files, name)) return;
-        project.files[activeFile] = editor.value;
+        if (activeFile && Object.prototype.hasOwnProperty.call(project.files, activeFile)) {
+          project.files[activeFile] = editor.value;
+          queueDiskSave(activeFile, editor.value);
+        }
         activeFile = name;
         editor.value = project.files[name];
         document.getElementById("active-file-label").textContent = name;
         document.getElementById("context-file").textContent = name;
-        document.getElementById("language-status").textContent = name.endsWith(".css") ? "CSS" : name.endsWith(".js") ? "JavaScript" : "HTML";
+        const extension = name.split(".").pop().toLowerCase();
+        document.getElementById("language-status").textContent = extension === "css" ? "CSS" : ["js", "mjs", "cjs"].includes(extension) ? "JavaScript" : ["ts", "tsx"].includes(extension) ? "TypeScript" : extension.toUpperCase();
         updateLines();
         renderFiles();
         saveProject();
+      }
+
+      async function readDirectory(directory, prefix, files, handles, fileList) {
+        for await (const entry of directory.values()) {
+          if (entry.kind === "directory") {
+            if (!skippedDirectories.has(entry.name.toLowerCase())) {
+              await readDirectory(entry, prefix ? prefix + "/" + entry.name : entry.name, files, handles, fileList);
+            }
+            continue;
+          }
+          const path = prefix ? prefix + "/" + entry.name : entry.name;
+          fileList.push(path);
+          if (isEditableFile(path)) {
+            const file = await entry.getFile();
+            files[path] = await file.text();
+            handles.set(path, entry);
+          }
+        }
+      }
+
+      function selectProjectFile(files) {
+        const names = Object.keys(files).sort();
+        return names.includes("index.html") ? "index.html" : names[0] || "index.html";
+      }
+
+      function displayProjectFiles() {
+        activeFile = selectProjectFile(project.files);
+        editor.value = project.files[activeFile] || "";
+        document.getElementById("active-file-label").textContent = activeFile;
+        document.getElementById("context-file").textContent = activeFile;
+        document.getElementById("rename-project").firstChild.textContent = project.name + " ";
+        updateRootLabel();
+        renderFiles();
+        updateLines();
+        saveProject();
+      }
+
+      async function openProjectFolder() {
+        if (typeof window.showDirectoryPicker !== "function") {
+          document.getElementById("folder-input").click();
+          return;
+        }
+        const pending = Array.from(pendingDiskWrites.entries());
+        saveTimers.forEach(function (timer) { window.clearTimeout(timer); });
+        saveTimers.clear();
+        try {
+          const handle = await window.showDirectoryPicker({ mode: "readwrite" });
+          if (activeFile && Object.prototype.hasOwnProperty.call(project.files, activeFile)) {
+            project.files[activeFile] = editor.value;
+            saveProject();
+          }
+          const files = {};
+          const handles = new Map();
+          const fileList = [];
+          await readDirectory(handle, "", files, handles, fileList);
+          const restorePaths = [];
+          let changedPaths = [];
+          let restoreLocalCopy = false;
+          if (project.rootName === handle.name) {
+            changedPaths = Object.keys(project.files).filter(function (path) {
+              return !Object.prototype.hasOwnProperty.call(files, path) || files[path] !== project.files[path];
+            });
+            if (changedPaths.length) {
+              restoreLocalCopy = window.confirm("У локальній копії знайдено " + changedPaths.length +
+                " змінених файла(ів). Відновити локальні версії у вибраній папці? Натисни «Скасувати», щоб відкрити файли з диска.");
+            }
+            if (restoreLocalCopy) {
+              changedPaths.forEach(function (path) {
+                files[path] = project.files[path];
+                if (!fileList.includes(path)) fileList.push(path);
+                restorePaths.push(path);
+              });
+            }
+          }
+          if (!Object.keys(files).length) {
+            files["index.html"] = "";
+            if (!fileList.includes("index.html")) fileList.push("index.html");
+          }
+          let previousFolderSaved = true;
+          let sameDirectory = false;
+          if (directoryHandle && typeof directoryHandle.isSameEntry === "function") {
+            try {
+              sameDirectory = await directoryHandle.isSameEntry(handle);
+            } catch (error) {
+              console.warn("Не вдалося порівняти вибрану папку з попередньою.", error);
+            }
+          }
+          if (!(sameDirectory && changedPaths.length && !restoreLocalCopy)) {
+            for (const entry of pending) {
+              try {
+                const written = await writeFileToDirectory(entry[0], entry[1], false);
+                if (!written) previousFolderSaved = false;
+              } catch (error) {
+                previousFolderSaved = false;
+                console.error("Не вдалося завершити збереження попередньої папки.", error);
+              }
+            }
+          }
+          if (!previousFolderSaved) {
+            pending.forEach(function (entry) { queueDiskSave(entry[0], entry[1]); });
+            showToast("Не вдалося зберегти зміни поточної папки. Збережи їх перед відкриттям іншого проєкту.");
+            return;
+          }
+          pendingDiskWrites.clear();
+          directoryHandle = handle;
+          folderImported = false;
+          fileHandles = handles;
+          collapsedFolders.clear();
+          project = { name: handle.name, rootName: handle.name, files: files, fileList: fileList };
+          if (!fileList.length) project.fileList.push("index.html");
+          displayProjectFiles();
+          document.getElementById("file-foot").textContent = "Автозбереження до «" + handle.name + "». Пропущено .git і node_modules.";
+          if (!handles.has(activeFile)) queueDiskSave(activeFile, editor.value);
+          for (const path of restorePaths) {
+            try {
+              const written = await writeFileToDirectory(path, files[path], false);
+              if (!written) queueDiskSave(path, files[path]);
+            } catch (error) {
+              queueDiskSave(path, files[path]);
+              console.error("Не вдалося відновити локальну версію файла.", error);
+            }
+          }
+          showToast("Відкрито кореневу папку «" + handle.name + "».");
+          if (!previousFolderSaved) showToast("Деякі зміни попередньої папки залишилися лише у локальній копії.");
+        } catch (error) {
+          pending.forEach(function (entry) { queueDiskSave(entry[0], entry[1]); });
+          if (error.name === "AbortError") return;
+          showToast("Не вдалося відкрити папку: " + error.message);
+          console.error("Не вдалося відкрити папку проєкту.", error);
+        }
+      }
+
+      async function importSelectedFolder(event) {
+        const selected = Array.from(event.target.files || []);
+        if (!selected.length) return;
+        const firstPath = selected[0].webkitRelativePath || selected[0].name;
+        const rootName = firstPath.split("/")[0] || "Імпортований проєкт";
+        const files = {};
+        const fileList = [];
+        try {
+          for (const file of selected) {
+            const relativePath = file.webkitRelativePath ? file.webkitRelativePath.split("/").slice(1).join("/") : file.name;
+            if (!relativePath || relativePath.split("/").some(function (part) { return skippedDirectories.has(part.toLowerCase()); })) continue;
+            fileList.push(relativePath);
+            if (isEditableFile(relativePath)) files[relativePath] = await file.text();
+          }
+        } catch (error) {
+          showToast("Не вдалося прочитати вибрану папку: " + error.message);
+          console.error("Не вдалося імпортувати папку.", error);
+          event.target.value = "";
+          return;
+        }
+        if (!Object.keys(files).length) {
+          showToast("У вибраній папці не знайдено підтримуваних текстових файлів.");
+          event.target.value = "";
+          return;
+        }
+        directoryHandle = null;
+        folderImported = true;
+        fileHandles = new Map();
+        collapsedFolders.clear();
+        project = { name: rootName, rootName: rootName, files: files, fileList: fileList };
+        displayProjectFiles();
+        document.getElementById("file-foot").textContent = "Імпортована копія. Браузер не може записати її назад — використовуй ↓ для завантаження зміненого файла.";
+        event.target.value = "";
+        showToast("Папку імпортовано. Зміни збережені локально в застосунку.");
+      }
+
+      async function writeFileToDirectory(path, content, requestPermission) {
+        const rootHandle = directoryHandle;
+        const handles = fileHandles;
+        if (!rootHandle || !path) return false;
+        let permission = await rootHandle.queryPermission({ mode: "readwrite" });
+        if (permission !== "granted" && requestPermission) {
+          permission = await rootHandle.requestPermission({ mode: "readwrite" });
+        }
+        if (permission !== "granted") return false;
+        const parts = path.split("/");
+        if (parts.some(function (part) { return !part || part === "." || part === ".."; })) {
+          throw new Error("Некоректний шлях до файла.");
+        }
+        let directory = rootHandle;
+        for (const folder of parts.slice(0, -1)) {
+          directory = await directory.getDirectoryHandle(folder, { create: true });
+        }
+        const handle = handles.get(path) || await directory.getFileHandle(parts[parts.length - 1], { create: true });
+        const writable = await handle.createWritable();
+        try {
+          await writable.write(content);
+          await writable.close();
+        } catch (error) {
+          try {
+            await writable.abort();
+          } catch (abortError) {
+            console.error("Не вдалося скасувати незавершений запис файла.", abortError);
+          }
+          throw error;
+        }
+        handles.set(path, handle);
+        document.getElementById("save-status").textContent = "● Записано у папку";
+        return true;
+      }
+
+      function queueDiskSave(path, content) {
+        if (!directoryHandle) return;
+        pendingDiskWrites.set(path, content);
+        window.clearTimeout(saveTimers.get(path));
+        document.getElementById("save-status").textContent = "● Очікує запису";
+        const timer = window.setTimeout(async function () {
+          saveTimers.delete(path);
+          const contentToWrite = pendingDiskWrites.get(path);
+          try {
+            const written = await writeFileToDirectory(path, contentToWrite, false);
+            if (written && pendingDiskWrites.get(path) === contentToWrite) pendingDiskWrites.delete(path);
+            if (!written) document.getElementById("save-status").textContent = "● Натисни ✓ для запису";
+          } catch (error) {
+            document.getElementById("save-status").textContent = "● Не записано у папку";
+            showToast("Не вдалося записати файл у папку: " + error.message);
+            console.error("Не вдалося автоматично зберегти файл.", error);
+          }
+        }, 600);
+        saveTimers.set(path, timer);
+      }
+
+      async function saveActiveFile(downloadFallback) {
+        project.files[activeFile] = editor.value;
+        saveProject();
+        if (!directoryHandle) {
+          if (downloadFallback) downloadCurrentFile();
+          showToast(downloadFallback
+            ? folderImported ? "Завантажено копію. Імпортовану папку браузер не може перезаписати." : "Завантажено копію файла; локальний проєкт також збережено в застосунку."
+            : "Зміни збережено локально в застосунку.");
+          return;
+        }
+        try {
+          const written = await writeFileToDirectory(activeFile, editor.value, true);
+          if (!written) throw new Error("Дозвіл на запис відхилено.");
+          pendingDiskWrites.delete(activeFile);
+          window.clearTimeout(saveTimers.get(activeFile));
+          saveTimers.delete(activeFile);
+          showToast("Збережено: " + project.rootName + "/" + activeFile);
+        } catch (error) {
+          document.getElementById("save-status").textContent = "● Не записано у папку";
+          showToast("Не вдалося зберегти файл у папку: " + error.message);
+          console.error("Не вдалося зберегти файл проєкту.", error);
+        }
       }
 
       function updateLines() {
@@ -307,7 +614,6 @@
       }
 
       function addMessage(text, type) {
-        document.getElementById("welcome").style.display = "none";
         const item = document.createElement("div");
         item.className = "message " + type;
         item.textContent = text;
@@ -347,8 +653,11 @@
         document.getElementById("prompt").value = "";
         const loading = addMessage("Думаю над задачею…", "assistant thinking");
         document.getElementById("send-button").disabled = true;
-        project.files[activeFile] = editor.value;
-        const requestText = "Поточний файл: " + activeFile + "\nВміст файлу:\n```" + activeFile.split(".").pop() + "\n" + editor.value + "\n```\n\nЗапит користувача: " + promptText +
+        const targetProject = project;
+        const targetFile = activeFile;
+        const targetContent = editor.value;
+        project.files[targetFile] = targetContent;
+        const requestText = "Поточний файл: " + targetFile + "\nВміст файлу:\n```" + targetFile.split(".").pop() + "\n" + targetContent + "\n```\n\nЗапит користувача: " + promptText +
           "\n\nЯкщо користувач просить змінити або створити код, поверни повний вміст оновленого поточного файлу в одному fenced code block. Перед кодом коротко поясни зміни українською. Якщо просять пояснення або пораду, відповідай звичайним текстом без code block.";
         try {
           const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(modelName) + ":generateContent?key=" + encodeURIComponent(apiKey), {
@@ -374,15 +683,23 @@
           if (match) {
             const apply = document.createElement("button");
             apply.className = "plain-button";
-            apply.textContent = "Застосувати до " + activeFile;
+            apply.textContent = "Застосувати до " + targetFile;
             apply.style.marginTop = "9px";
-            apply.addEventListener("click", function () {
+            apply.addEventListener("click", async function () {
+              if (project !== targetProject || !Object.prototype.hasOwnProperty.call(project.files, targetFile)) {
+                showToast("Проєкт або файл змінився — відповідь не застосовано.");
+                return;
+              }
+              if (project.files[targetFile] !== targetContent &&
+                  !window.confirm("Файл змінено після запиту. Замінити його відповіддю Gemini?")) return;
+              if (activeFile !== targetFile) switchFile(targetFile);
               editor.value = match[1].replace(/\n$/, "");
-              project.files[activeFile] = editor.value;
+              project.files[targetFile] = editor.value;
               updateLines();
               saveProject();
+              queueDiskSave(targetFile, editor.value);
               refreshPreview();
-              showToast("Зміни застосовано до " + activeFile);
+              await saveActiveFile(false);
             });
             loading.appendChild(document.createElement("br"));
             loading.appendChild(apply);
@@ -397,14 +714,21 @@
         }
       }
 
-      editor.value = project.files[activeFile];
+      activeFile = selectProjectFile(project.files);
+      editor.value = project.files[activeFile] || "";
       document.getElementById("rename-project").firstChild.textContent = project.name + " ";
+      document.getElementById("active-file-label").textContent = activeFile;
+      document.getElementById("context-file").textContent = activeFile;
+      const initialExtension = activeFile.split(".").pop().toLowerCase();
+      document.getElementById("language-status").textContent = initialExtension === "css" ? "CSS" : ["js", "mjs", "cjs"].includes(initialExtension) ? "JavaScript" : ["ts", "tsx"].includes(initialExtension) ? "TypeScript" : initialExtension.toUpperCase();
+      updateRootLabel();
       renderFiles();
       updateLines();
       editor.addEventListener("input", function () {
         project.files[activeFile] = editor.value;
         updateLines();
         saveProject();
+        queueDiskSave(activeFile, editor.value);
       });
       editor.addEventListener("scroll", function () {
         document.getElementById("line-numbers").scrollTop = editor.scrollTop;
@@ -425,8 +749,17 @@
           document.getElementById("chat-form").requestSubmit();
         }
       });
-      document.querySelectorAll(".suggestion").forEach(function (button) {
-        button.addEventListener("click", function () { document.getElementById("prompt").value = button.textContent; document.getElementById("prompt").focus(); });
+      document.getElementById("open-folder").addEventListener("click", openProjectFolder);
+      document.getElementById("folder-input").addEventListener("change", importSelectedFolder);
+      document.getElementById("files-toggle").addEventListener("click", function () {
+        document.querySelector(".files").classList.toggle("mobile-open");
+      });
+      document.addEventListener("click", function (event) {
+        const filesPanel = document.querySelector(".files");
+        if (window.innerWidth <= 760 && filesPanel.classList.contains("mobile-open") &&
+            !filesPanel.contains(event.target) && event.target.id !== "files-toggle") {
+          filesPanel.classList.remove("mobile-open");
+        }
       });
       document.getElementById("settings-open").addEventListener("click", openSettings);
       document.getElementById("settings-cancel").addEventListener("click", function () { dialog.classList.remove("open"); });
@@ -445,21 +778,40 @@
         if (visible) refreshPreview();
         document.getElementById("preview-toggle").innerHTML = visible ? "⌘ <span>До коду</span>" : "▶ <span>Прев’ю</span>";
       });
-      document.getElementById("download-button").addEventListener("click", function () {
+      function downloadCurrentFile() {
         const blob = new Blob([editor.value], { type: "text/plain;charset=utf-8" });
         const link = document.createElement("a");
         link.href = URL.createObjectURL(blob);
-        link.download = activeFile;
+        link.download = activeFile.split("/").pop();
         link.click();
         URL.revokeObjectURL(link.href);
+      }
+      document.getElementById("save-file").addEventListener("click", function () { saveActiveFile(true); });
+      document.getElementById("download-button").addEventListener("click", downloadCurrentFile);
+      document.addEventListener("keydown", function (event) {
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+          event.preventDefault();
+          saveActiveFile(true);
+        }
       });
       document.getElementById("add-file").addEventListener("click", function () {
-        const name = window.prompt("Назва файлу (наприклад, about.html):");
+        const name = window.prompt("Шлях і назва нового файла (наприклад, src/about.html):");
         if (!name) return;
-        const safeName = name.trim().replace(/[\\/:*?"<>|]/g, "");
-        if (!safeName || safeName.length > 80) { showToast("Перевір назву файлу."); return; }
-        if (Object.prototype.hasOwnProperty.call(project.files, safeName)) { showToast("Файл із такою назвою вже існує."); return; }
+        const safeName = name.trim().replace(/\\/g, "/");
+        const parts = safeName.split("/");
+        if (!safeName || safeName.length > 180 || parts.length > 8 ||
+            parts.some(function (part) { return !part || part === "." || part === ".." || /[:*?"<>|]/.test(part); })) {
+          showToast("Перевір назву та шлях до файла.");
+          return;
+        }
+        if (Object.prototype.hasOwnProperty.call(project.files, safeName) || (project.fileList || []).includes(safeName)) {
+          showToast("Файл із такою назвою вже існує.");
+          return;
+        }
         project.files[safeName] = "";
+        collapsedFolders.forEach(function (folder) {
+          if (safeName.indexOf(folder + "/") === 0) collapsedFolders.delete(folder);
+        });
         switchFile(safeName);
       });
       document.getElementById("rename-project").addEventListener("click", function () {
