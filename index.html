@@ -40,6 +40,7 @@
     .version-badge { flex: none; padding: 3px 6px; border: 1px solid #454650; border-radius: 5px; color: #b6b5c1; font-size: 9px; font-weight: 600; letter-spacing: .02em; }
     .icon-button, .plain-button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: #c4c3ce; cursor: pointer; }
     .icon-button { width: 36px; height: 36px; font-size: 17px; }
+    .icon-button:disabled { opacity: .35; cursor: not-allowed; }
     .plain-button { min-height: 34px; padding: 0 11px; font-size: 12px; }
     .icon-button:hover, .plain-button:hover { border-color: #555664; color: white; }
     .workspace { display: grid; grid-template-columns: 58px 214px minmax(0, 1fr) minmax(285px, 342px); min-height: 0; }
@@ -48,9 +49,11 @@
     .rail-button.active { color: var(--lime); background: #282b20; }
     .rail-bottom { margin-top: auto; }
     .files { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 18px 12px; border-right: 1px solid var(--line); background: #15161c; }
-    .section-label { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 4px; margin-bottom: 12px; color: #a3a4b0; font-size: 10px; font-weight: 700; letter-spacing: .1em; }
-    .open-folder { flex: none; padding: 5px 7px; border: 1px solid var(--line); border-radius: 6px; background: #202127; color: #d3d2dc; font-size: 10px; letter-spacing: 0; cursor: pointer; }
-    .open-folder:hover { border-color: #555664; color: white; }
+    .section-label { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 0 2px; margin-bottom: 12px; color: #a3a4b0; font-size: 9px; font-weight: 700; letter-spacing: .08em; white-space: nowrap; }
+    .explorer-actions { display: flex; flex: none; align-items: center; gap: 2px; }
+    .explorer-button { display: grid; flex: none; place-items: center; width: 22px; height: 24px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: #a6a7b3; cursor: pointer; }
+    .explorer-button:hover { background: #2a2b33; color: white; }
+    .explorer-button svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.6; }
     .root-folder { display: flex; align-items: center; gap: 7px; overflow: hidden; padding: 7px 5px; margin-bottom: 5px; color: #dedde6; font-size: 11px; font-weight: 650; white-space: nowrap; text-overflow: ellipsis; }
     .root-folder span:last-child { overflow: hidden; text-overflow: ellipsis; }
     .file-row { display: flex; align-items: center; gap: 7px; width: 100%; overflow: hidden; padding: 6px 6px; border: 0; border-radius: 6px; background: transparent; color: #b7b6c1; text-align: left; font-size: 11px; cursor: pointer; white-space: nowrap; }
@@ -62,8 +65,7 @@
     .file-row[data-file$=".css"] .file-symbol { color: #8db4ff; }
     .file-row[data-file$=".js"] .file-symbol { color: #f5d365; }
     .file-tree { display: grid; flex: 1; align-content: start; gap: 3px; min-height: 0; overflow: auto; }
-    .explorer-actions { display: grid; flex: none; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 9px; }
-    .explorer-actions .plain-button { min-width: 0; padding: 0 5px; font-size: 10px; white-space: nowrap; }
+    .tree-empty { padding: 10px 6px; color: #777986; font-size: 10px; line-height: 1.5; }
     .file-foot { flex: none; margin-top: 12px; color: #666875; font-size: 10px; line-height: 1.5; }
     .editor-area { display: grid; grid-template-rows: 42px minmax(0, 1fr) 32px; min-width: 0; min-height: 0; background: #101116; }
     .editor-toolbar { display: flex; align-items: center; gap: 8px; padding: 0 14px; border-bottom: 1px solid var(--line); background: #14151b; }
@@ -146,9 +148,9 @@
   <div class="app">
     <header class="topbar">
       <div class="brand"><span class="brand-mark">✳</span> VIBE STUDIO</div>
-      <button class="project-name" id="rename-project" title="Перейменувати проєкт">Мій перший проєкт <span aria-hidden="true">⌄</span></button>
+      <button class="project-name" id="rename-project" title="Перейменувати проєкт">Без назви <span aria-hidden="true">⌄</span></button>
       <div class="top-spacer"></div>
-      <div class="model-chip" title="Модель можна змінити в налаштуваннях"><span class="model-dot"></span><span id="model-label">Gemini 4 Hydrogen</span><span class="version-badge" title="Версія застосунку">v1.2.0</span></div>
+      <div class="model-chip" title="Модель можна змінити в налаштуваннях"><span class="model-dot"></span><span id="model-label">Gemini 4 Hydrogen</span><span class="version-badge" title="Версія застосунку">v1.3.0</span></div>
       <button class="plain-button" id="preview-toggle">▶ <span>Прев’ю</span></button>
       <button class="icon-button" id="settings-open" aria-label="Налаштування моделі" title="Налаштування">⚙</button>
     </header>
@@ -160,27 +162,36 @@
         <button class="rail-button rail-bottom" id="install-button" title="Встановити застосунок" aria-label="Встановити застосунок">⇩</button>
       </nav>
       <aside class="files">
-        <div class="section-label"><span>ПРОВІДНИК</span><button class="open-folder" id="open-folder" type="button" title="Відкрити кореневу папку проєкту">Відкрити</button></div>
-        <div class="root-folder" title="Коренева папка проєкту"><span>▾</span><span id="root-folder-name">Мій перший проєкт</span></div>
-        <div class="file-tree" id="file-tree"></div>
-        <div class="explorer-actions">
-          <button class="plain-button" id="add-file" type="button" title="Створити файл">＋ Файл</button>
-          <button class="plain-button" id="add-folder" type="button" title="Створити папку">＋ Папка</button>
+        <div class="section-label">
+          <span>ПРОВІДНИК</span>
+          <div class="explorer-actions">
+            <button class="explorer-button" id="add-file" type="button" title="Новий файл" aria-label="Створити файл">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-9.5Z"/><path d="M13 3v7h7M12 13v6m-3-3h6"/></svg>
+            </button>
+            <button class="explorer-button" id="add-folder" type="button" title="Нова папка" aria-label="Створити папку">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M12 10v6m-3-3h6"/></svg>
+            </button>
+            <button class="explorer-button" id="open-folder" type="button" title="Відкрити кореневу папку проєкту" aria-label="Відкрити папку проєкту">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M3 11h18"/></svg>
+            </button>
+          </div>
         </div>
+        <div class="root-folder" title="Коренева папка проєкту"><span>▾</span><span id="root-folder-name">Папку не відкрито</span></div>
+        <div class="file-tree" id="file-tree"></div>
         <div class="file-foot" id="file-foot">Відкрий папку, щоб редагувати й зберігати файли проєкту.</div>
       </aside>
       <section class="editor-area" id="editor-area" aria-label="Редактор коду">
         <div class="editor-toolbar">
-          <div class="tab"><span class="tab-icon">◈</span><span id="active-file-label">index.html</span></div>
+          <div class="tab"><span class="tab-icon">◈</span><span id="active-file-label">—</span></div>
           <div class="toolbar-spacer"></div>
-          <button class="icon-button" id="save-file" title="Зберегти у відкриту папку (Ctrl+S)" aria-label="Зберегти файл">✓</button>
-          <button class="icon-button" id="download-button" title="Завантажити копію файла" aria-label="Завантажити файл">↓</button>
+          <button class="icon-button" id="save-file" title="Зберегти у відкриту папку (Ctrl+S)" aria-label="Зберегти файл" disabled>✓</button>
+          <button class="icon-button" id="download-button" title="Завантажити копію файла" aria-label="Завантажити файл" disabled>↓</button>
         </div>
         <div class="editor-wrap">
           <div class="line-numbers" id="line-numbers" aria-hidden="true">1</div>
-          <textarea id="code-editor" aria-label="Редагування коду" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+          <textarea id="code-editor" aria-label="Редагування коду" placeholder="Відкрий папку та вибери або створи файл" spellcheck="false" autocapitalize="off" autocomplete="off" disabled></textarea>
         </div>
-        <div class="statusbar"><span id="save-status">● Збережено</span><span id="cursor-status">Рядок 1, стовпець 1</span><span id="language-status">HTML</span><span>UTF-8</span></div>
+        <div class="statusbar"><span id="save-status">● Очікує файл</span><span id="cursor-status">Рядок 1, стовпець 1</span><span id="language-status">—</span><span>UTF-8</span></div>
       </section>
       <section class="preview-area" id="preview-area" aria-label="Попередній перегляд"><iframe id="preview-frame" title="Попередній перегляд сторінки" sandbox="allow-scripts"></iframe></section>
       <aside class="assistant">
@@ -248,18 +259,33 @@
         try {
           const saved = JSON.parse(localStorage.getItem(storeKey));
           if (saved && saved.files && typeof saved.files === "object") {
+            const files = Object.assign({}, saved.files);
+            const fileList = Array.isArray(saved.fileList) ? saved.fileList.slice() : Object.keys(files);
+            if (!saved.source) {
+              Object.keys(defaultFiles).forEach(function (path) {
+                if (files[path] === defaultFiles[path]) {
+                  delete files[path];
+                  const index = fileList.indexOf(path);
+                  if (index >= 0) fileList.splice(index, 1);
+                }
+              });
+            }
+            const folders = Array.isArray(saved.folders) ? saved.folders : [];
+            const isEmptyLegacyStarter = !saved.source && !Object.keys(files).length && !fileList.length && !folders.length &&
+              saved.name === "Мій перший проєкт" && (!saved.rootName || saved.rootName === "Мій перший проєкт");
             return {
-              name: saved.name || "Мій перший проєкт",
-              rootName: saved.rootName || saved.name || "Мій перший проєкт",
-              files: Object.assign({}, saved.files),
-              fileList: Array.isArray(saved.fileList) ? saved.fileList : Object.keys(saved.files),
-              folders: Array.isArray(saved.folders) ? saved.folders : []
+              name: isEmptyLegacyStarter ? "Без назви" : saved.name || "Мій перший проєкт",
+              rootName: isEmptyLegacyStarter ? "Папку не відкрито" : saved.rootName || saved.name || "Мій перший проєкт",
+              files: files,
+              fileList: fileList,
+              folders: folders,
+              source: saved.source || "local"
             };
           }
         } catch (error) {
           console.warn("Не вдалося завантажити локальний проєкт.", error);
         }
-        return { name: "Мій перший проєкт", rootName: "Мій перший проєкт", files: Object.assign({}, defaultFiles), fileList: Object.keys(defaultFiles), folders: [] };
+        return { name: "Без назви", rootName: "Папку не відкрито", files: {}, fileList: [], folders: [], source: "local" };
       }
 
       function saveProject() {
@@ -361,6 +387,22 @@
         }
 
         appendNode(root, 0);
+        if (!fileTree.children.length) {
+          const empty = document.createElement("div");
+          empty.className = "tree-empty";
+          empty.textContent = project.source === "filesystem" ? "Папка порожня. Створи файл або папку." : "Відкрий папку проєкту, щоб побачити її файли.";
+          fileTree.appendChild(empty);
+        }
+      }
+
+      function updateEditorAvailability() {
+        const hasFile = Boolean(activeFile);
+        editor.disabled = !hasFile;
+        document.getElementById("save-file").disabled = !hasFile;
+        document.getElementById("download-button").disabled = !hasFile;
+        document.getElementById("active-file-label").textContent = hasFile ? activeFile : "—";
+        document.getElementById("context-file").textContent = hasFile ? activeFile : "—";
+        document.getElementById("language-status").textContent = hasFile ? activeFile.split(".").pop().toUpperCase() : "—";
       }
 
       function switchFile(name) {
@@ -371,8 +413,7 @@
         }
         activeFile = name;
         editor.value = project.files[name];
-        document.getElementById("active-file-label").textContent = name;
-        document.getElementById("context-file").textContent = name;
+        updateEditorAvailability();
         const extension = name.split(".").pop().toLowerCase();
         document.getElementById("language-status").textContent = extension === "css" ? "CSS" : ["js", "mjs", "cjs"].includes(extension) ? "JavaScript" : ["ts", "tsx"].includes(extension) ? "TypeScript" : extension.toUpperCase();
         updateLines();
@@ -402,14 +443,13 @@
 
       function selectProjectFile(files) {
         const names = Object.keys(files).sort();
-        return names.includes("index.html") ? "index.html" : names[0] || "index.html";
+        return names.includes("index.html") ? "index.html" : names[0] || "";
       }
 
       function displayProjectFiles() {
         activeFile = selectProjectFile(project.files);
         editor.value = project.files[activeFile] || "";
-        document.getElementById("active-file-label").textContent = activeFile;
-        document.getElementById("context-file").textContent = activeFile;
+        updateEditorAvailability();
         document.getElementById("rename-project").firstChild.textContent = project.name + " ";
         updateRootLabel();
         renderFiles();
@@ -441,7 +481,7 @@
           let changedPaths = [];
           let changedFolders = [];
           let restoreLocalCopy = false;
-          if (project.rootName === handle.name) {
+          if (project.source === "filesystem" && project.rootName === handle.name) {
             changedPaths = Object.keys(project.files).filter(function (path) {
               return !Object.prototype.hasOwnProperty.call(files, path) || files[path] !== project.files[path];
             });
@@ -462,10 +502,6 @@
                 restoreFolders.push(path);
               });
             }
-          }
-          if (!Object.keys(files).length) {
-            files["index.html"] = "";
-            if (!fileList.includes("index.html")) fileList.push("index.html");
           }
           let previousFolderSaved = true;
           let sameDirectory = false;
@@ -497,8 +533,7 @@
           folderImported = false;
           fileHandles = handles;
           collapsedFolders.clear();
-          project = { name: handle.name, rootName: handle.name, files: files, fileList: fileList, folders: folders };
-          if (!fileList.length) project.fileList.push("index.html");
+          project = { name: handle.name, rootName: handle.name, files: files, fileList: fileList, folders: folders, source: "filesystem" };
           displayProjectFiles();
           document.getElementById("file-foot").textContent = "Автозбереження до «" + handle.name + "». Пропущено .git і node_modules.";
           if (!handles.has(activeFile)) queueDiskSave(activeFile, editor.value);
@@ -552,8 +587,8 @@
           event.target.value = "";
           return;
         }
-        if (!Object.keys(files).length) {
-          showToast("У вибраній папці не знайдено підтримуваних текстових файлів.");
+        if (!fileList.length) {
+          showToast("У вибраній папці немає файлів для імпорту.");
           event.target.value = "";
           return;
         }
@@ -561,7 +596,7 @@
         folderImported = true;
         fileHandles = new Map();
         collapsedFolders.clear();
-        project = { name: rootName, rootName: rootName, files: files, fileList: fileList, folders: Array.from(folders) };
+        project = { name: rootName, rootName: rootName, files: files, fileList: fileList, folders: Array.from(folders), source: "import" };
         displayProjectFiles();
         document.getElementById("file-foot").textContent = "Імпортована копія. Браузер не може записати її назад — використовуй ↓ для завантаження зміненого файла.";
         event.target.value = "";
@@ -641,6 +676,10 @@
       }
 
       async function saveActiveFile(downloadFallback) {
+        if (!activeFile) {
+          showToast("Спочатку відкрий або створи файл.");
+          return;
+        }
         project.files[activeFile] = editor.value;
         saveProject();
         if (!directoryHandle) {
@@ -686,7 +725,7 @@
       }
 
       function refreshPreview() {
-        project.files[activeFile] = editor.value;
+        if (activeFile) project.files[activeFile] = editor.value;
         let html = project.files["index.html"] || "<!doctype html><html><head></head><body></body></html>";
         const styles = Object.keys(project.files).filter(function (name) { return name.endsWith(".css"); })
           .map(function (name) { return "<style>\n" + project.files[name] + "\n</style>"; }).join("\n");
@@ -707,6 +746,10 @@
       async function sendPrompt(text) {
         const promptText = text.trim();
         if (!promptText) return;
+        if (!activeFile) {
+          showToast("Спочатку відкрий або створи файл.");
+          return;
+        }
         if (!apiKey) {
           openSettings();
           showToast("Додай API-ключ, щоб почати діалог із моделлю.");
@@ -780,10 +823,7 @@
       activeFile = selectProjectFile(project.files);
       editor.value = project.files[activeFile] || "";
       document.getElementById("rename-project").firstChild.textContent = project.name + " ";
-      document.getElementById("active-file-label").textContent = activeFile;
-      document.getElementById("context-file").textContent = activeFile;
-      const initialExtension = activeFile.split(".").pop().toLowerCase();
-      document.getElementById("language-status").textContent = initialExtension === "css" ? "CSS" : ["js", "mjs", "cjs"].includes(initialExtension) ? "JavaScript" : ["ts", "tsx"].includes(initialExtension) ? "TypeScript" : initialExtension.toUpperCase();
+      updateEditorAvailability();
       updateRootLabel();
       renderFiles();
       updateLines();
@@ -842,6 +882,7 @@
         document.getElementById("preview-toggle").innerHTML = visible ? "⌘ <span>До коду</span>" : "▶ <span>Прев’ю</span>";
       });
       function downloadCurrentFile() {
+        if (!activeFile) return;
         const blob = new Blob([editor.value], { type: "text/plain;charset=utf-8" });
         const link = document.createElement("a");
         link.href = URL.createObjectURL(blob);
@@ -857,7 +898,7 @@
           saveActiveFile(true);
         }
       });
-      document.getElementById("add-file").addEventListener("click", function () {
+      document.getElementById("add-file").addEventListener("click", async function () {
         const name = window.prompt("Шлях і назва нового файла (наприклад, src/about.html):");
         if (!name) return;
         let parsed;
@@ -888,6 +929,7 @@
           if (safeName.indexOf(folder + "/") === 0) collapsedFolders.delete(folder);
         });
         switchFile(safeName);
+        await saveActiveFile(false);
       });
       document.getElementById("add-folder").addEventListener("click", async function () {
         const name = window.prompt("Назва папки (можна вказати шлях, наприклад, src/components):");
