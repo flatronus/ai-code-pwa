@@ -1,0 +1,492 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101116">
+  <meta name="description" content="Майстерня для вайбкодингу з Gemini — пишіть, запускайте й покращуйте код.">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <title>Vibe Studio — твоя AI-майстерня</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #101116;
+      --panel: #17181f;
+      --panel-soft: #1d1e26;
+      --line: #292a34;
+      --muted: #898b99;
+      --text: #f2f1f7;
+      --lime: #d3fb76;
+      --purple: #a78bfa;
+      --pink: #f49de0;
+      --sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-family: var(--sans);
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-width: 320px; min-height: 100dvh; color: var(--text); background: var(--bg); }
+    button, input, textarea { font: inherit; }
+    button { color: inherit; }
+    .app { display: grid; grid-template-rows: 64px minmax(0, 1fr); height: 100dvh; min-height: 540px; }
+    .topbar { display: flex; align-items: center; gap: 20px; padding: 0 22px; background: #14151b; border-bottom: 1px solid var(--line); }
+    .brand { display: flex; align-items: center; gap: 10px; min-width: 205px; font-size: 15px; font-weight: 750; letter-spacing: -.04em; }
+    .brand-mark { display: grid; place-items: center; width: 31px; height: 31px; border-radius: 10px; color: #14151b; background: var(--lime); font-size: 18px; }
+    .project-name { padding: 7px 10px; border: 1px solid transparent; border-radius: 7px; color: #d8d7e0; font-size: 13px; }
+    .project-name:hover { border-color: var(--line); }
+    .top-spacer { flex: 1; }
+    .model-chip { display: flex; align-items: center; gap: 8px; padding: 7px 11px; border: 1px solid #393144; border-radius: 8px; background: #201d29; color: #e7d8ff; font-size: 12px; }
+    .model-dot { width: 7px; height: 7px; border-radius: 99px; background: var(--purple); box-shadow: 0 0 9px var(--purple); }
+    .icon-button, .plain-button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: #c4c3ce; cursor: pointer; }
+    .icon-button { width: 36px; height: 36px; font-size: 17px; }
+    .plain-button { min-height: 34px; padding: 0 11px; font-size: 12px; }
+    .icon-button:hover, .plain-button:hover { border-color: #555664; color: white; }
+    .workspace { display: grid; grid-template-columns: 58px 214px minmax(0, 1fr) minmax(285px, 342px); min-height: 0; }
+    .rail { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 14px 0; border-right: 1px solid var(--line); background: #14151b; }
+    .rail-button { position: relative; width: 38px; height: 38px; border: 0; border-radius: 9px; background: transparent; color: #858694; font-size: 17px; cursor: pointer; }
+    .rail-button.active { color: var(--lime); background: #282b20; }
+    .rail-bottom { margin-top: auto; }
+    .files { min-width: 0; padding: 18px 12px; border-right: 1px solid var(--line); background: #15161c; }
+    .section-label { display: flex; align-items: center; justify-content: space-between; padding: 0 6px; margin-bottom: 16px; color: #a3a4b0; font-size: 10px; font-weight: 700; letter-spacing: .12em; }
+    .file-row { display: flex; align-items: center; gap: 9px; width: 100%; padding: 9px 10px; border: 0; border-radius: 7px; background: transparent; color: #b7b6c1; text-align: left; font-size: 12px; cursor: pointer; }
+    .file-row.active { background: #27282f; color: white; }
+    .file-symbol { width: 14px; color: #eda765; font-size: 11px; }
+    .file-row[data-file$=".css"] .file-symbol { color: #8db4ff; }
+    .file-row[data-file$=".js"] .file-symbol { color: #f5d365; }
+    .file-tree { display: grid; gap: 3px; }
+    .add-file { width: 100%; margin-top: 9px; color: #82838f; }
+    .file-foot { position: absolute; bottom: 17px; max-width: 190px; color: #666875; font-size: 10px; line-height: 1.5; }
+    .files { position: relative; }
+    .editor-area { display: grid; grid-template-rows: 42px minmax(0, 1fr) 32px; min-width: 0; min-height: 0; background: #101116; }
+    .editor-toolbar { display: flex; align-items: center; gap: 8px; padding: 0 14px; border-bottom: 1px solid var(--line); background: #14151b; }
+    .tab { display: flex; align-items: center; gap: 8px; height: 100%; padding: 0 12px; border-bottom: 2px solid var(--lime); color: #e5e4ec; font-size: 12px; }
+    .tab-icon { color: #eda765; }
+    .toolbar-spacer { flex: 1; }
+    .editor-wrap { display: grid; grid-template-columns: 42px minmax(0, 1fr); min-height: 0; overflow: hidden; }
+    .line-numbers { overflow: hidden; padding: 18px 10px 24px 0; color: #555663; text-align: right; white-space: pre; font: 12px/1.75 "SFMono-Regular", Consolas, monospace; user-select: none; }
+    #code-editor { width: 100%; height: 100%; resize: none; padding: 18px 18px 24px 0; border: 0; outline: 0; background: transparent; color: #d6d5df; tab-size: 2; white-space: pre; overflow: auto; font: 12px/1.75 "SFMono-Regular", Consolas, monospace; }
+    #code-editor:focus { outline: none; }
+    .statusbar { display: flex; align-items: center; gap: 14px; padding: 0 13px; border-top: 1px solid var(--line); color: #858693; font-size: 10px; }
+    .statusbar span:last-child { margin-left: auto; }
+    .preview-area { display: none; min-height: 0; background: white; }
+    .preview-area.visible { display: block; }
+    .preview-area iframe { display: block; width: 100%; height: 100%; border: 0; background: white; }
+    aside.assistant { display: grid; grid-template-rows: 54px minmax(0, 1fr) auto; min-height: 0; border-left: 1px solid var(--line); background: #15161c; }
+    .assistant-head { display: flex; align-items: center; justify-content: space-between; padding: 0 16px; border-bottom: 1px solid var(--line); font-size: 13px; font-weight: 650; }
+    .assistant-head small { color: var(--muted); font-size: 10px; font-weight: 400; }
+    .chat { overflow-y: auto; padding: 18px 15px; }
+    .welcome { padding: 12px 3px 20px; }
+    .spark { display: grid; place-items: center; width: 36px; height: 36px; margin-bottom: 15px; border: 1px solid #3b3650; border-radius: 12px; background: #242132; color: var(--purple); font-size: 18px; }
+    .welcome h2 { margin: 0 0 8px; font-size: 16px; letter-spacing: -.03em; }
+    .welcome p { margin: 0; color: #a1a1ad; font-size: 12px; line-height: 1.65; }
+    .suggestions { display: grid; gap: 8px; margin-top: 16px; }
+    .suggestion { padding: 10px 11px; border: 1px solid #30313b; border-radius: 9px; background: #1b1c23; color: #c4c3cd; text-align: left; font-size: 11px; line-height: 1.45; cursor: pointer; }
+    .suggestion:hover { border-color: #69617d; color: white; }
+    .message { margin: 12px 0; padding: 11px 12px; border-radius: 10px; font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; white-space: pre-wrap; }
+    .message.user { margin-left: 24px; background: #292a34; color: #eeedf4; }
+    .message.assistant { border: 1px solid #30313b; background: #1b1c23; color: #d0cfda; }
+    .message.error { border: 1px solid #5b313c; color: #ffb1b8; }
+    .message-meta { margin-bottom: 5px; color: #9293a0; font-size: 10px; }
+    .thinking { color: #b6a3e9; }
+    .chat-compose { padding: 12px; border-top: 1px solid var(--line); }
+    .prompt-box { padding: 9px; border: 1px solid #373843; border-radius: 11px; background: #1c1d24; }
+    #prompt { display: block; width: 100%; min-height: 64px; max-height: 150px; resize: vertical; border: 0; outline: 0; background: transparent; color: white; font-size: 12px; line-height: 1.5; }
+    #prompt::placeholder { color: #737582; }
+    .compose-bottom { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; }
+    .context-label { color: #838491; font-size: 10px; }
+    .send-button { display: grid; place-items: center; width: 31px; height: 31px; border: 0; border-radius: 8px; background: var(--lime); color: #171910; font-size: 16px; font-weight: 800; cursor: pointer; }
+    .send-button:disabled { opacity: .45; cursor: wait; }
+    .hint { margin: 8px 2px 0; color: #747581; text-align: center; font-size: 9px; }
+    .overlay { position: fixed; inset: 0; z-index: 4; display: none; place-items: center; padding: 20px; background: #08090dcc; }
+    .overlay.open { display: grid; }
+    .dialog { width: min(440px, 100%); padding: 22px; border: 1px solid #373843; border-radius: 16px; background: #1a1b22; box-shadow: 0 20px 70px #0009; }
+    .dialog h2 { margin: 0 0 7px; font-size: 18px; }
+    .dialog p { margin: 0 0 18px; color: #a2a3ae; font-size: 12px; line-height: 1.6; }
+    .field { display: grid; gap: 7px; margin: 14px 0; color: #c9c8d2; font-size: 11px; }
+    .field input { width: 100%; padding: 10px 11px; border: 1px solid #3a3b46; border-radius: 8px; outline: 0; background: #121319; color: white; font-size: 12px; }
+    .field input:focus { border-color: var(--purple); }
+    .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+    .primary { border-color: var(--lime); background: var(--lime); color: #171910; font-weight: 700; }
+    .dialog-note { color: #777986; font-size: 10px; line-height: 1.5; }
+    .toast { position: fixed; z-index: 5; bottom: 22px; left: 50%; display: none; transform: translateX(-50%); padding: 10px 14px; border: 1px solid #464750; border-radius: 9px; background: #25262e; color: white; font-size: 12px; }
+    .toast.show { display: block; }
+    @media (max-width: 1000px) {
+      .workspace { grid-template-columns: 52px 170px minmax(0, 1fr) 290px; }
+      .brand { min-width: 170px; }
+    }
+    @media (max-width: 760px) {
+      .app { grid-template-rows: 58px minmax(0, 1fr); min-height: 480px; }
+      .topbar { gap: 10px; padding: 0 12px; }
+      .brand { min-width: auto; font-size: 0; }
+      .brand-mark { font-size: 18px; }
+      .project-name { padding: 7px 5px; font-size: 11px; }
+      .model-chip { padding: 7px 8px; font-size: 10px; }
+      .workspace { grid-template-columns: 48px minmax(0, 1fr); grid-template-rows: minmax(220px, 1fr) minmax(260px, .9fr); }
+      .rail { grid-row: 1 / 3; }
+      .files { display: none; }
+      .editor-area { grid-column: 2; grid-row: 1; }
+      aside.assistant { grid-column: 2; grid-row: 2; border-top: 1px solid var(--line); border-left: 0; }
+      .assistant-head { height: 43px; }
+      .chat { padding: 10px 13px; }
+      .welcome { padding: 7px 3px 12px; }
+      .welcome h2 { font-size: 14px; }
+      .welcome p { font-size: 11px; }
+      .suggestions { grid-template-columns: 1fr 1fr; }
+      .suggestion { font-size: 10px; }
+      .chat-compose { padding: 9px 11px; }
+      #prompt { min-height: 42px; }
+      .hint { display: none; }
+      .file-foot { display: none; }
+    }
+    @media (max-width: 420px) {
+      .model-chip { gap: 6px; max-width: 120px; overflow: hidden; white-space: nowrap; }
+      .topbar .plain-button { width: 34px; padding: 0; overflow: hidden; font-size: 0; }
+      .topbar .plain-button::before { content: "▶"; font-size: 11px; }
+      .suggestions { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark">✳</span> VIBE STUDIO</div>
+      <button class="project-name" id="rename-project" title="Перейменувати проєкт">Мій перший проєкт <span aria-hidden="true">⌄</span></button>
+      <div class="top-spacer"></div>
+      <div class="model-chip" title="Модель можна змінити в налаштуваннях"><span class="model-dot"></span><span id="model-label">Gemini 4 Hydrogen</span></div>
+      <button class="plain-button" id="preview-toggle">▶ <span>Прев’ю</span></button>
+      <button class="icon-button" id="settings-open" aria-label="Налаштування моделі" title="Налаштування">⚙</button>
+    </header>
+    <main class="workspace">
+      <nav class="rail" aria-label="Навігація">
+        <button class="rail-button active" title="Редактор" aria-label="Редактор">⌘</button>
+        <button class="rail-button" title="Файли" aria-label="Файли">▤</button>
+        <button class="rail-button" title="Історія чату" aria-label="Історія чату">◷</button>
+        <button class="rail-button rail-bottom" id="install-button" title="Встановити застосунок" aria-label="Встановити застосунок">⇩</button>
+      </nav>
+      <aside class="files">
+        <div class="section-label"><span>ФАЙЛИ ПРОЄКТУ</span><span>⌄</span></div>
+        <div class="file-tree" id="file-tree"></div>
+        <button class="plain-button add-file" id="add-file">＋ Новий файл</button>
+        <div class="file-foot">Файли автоматично зберігаються на цьому пристрої.</div>
+      </aside>
+      <section class="editor-area" id="editor-area" aria-label="Редактор коду">
+        <div class="editor-toolbar">
+          <div class="tab"><span class="tab-icon">◈</span><span id="active-file-label">index.html</span></div>
+          <div class="toolbar-spacer"></div>
+          <button class="icon-button" id="download-button" title="Завантажити файл" aria-label="Завантажити файл">↓</button>
+        </div>
+        <div class="editor-wrap">
+          <div class="line-numbers" id="line-numbers" aria-hidden="true">1</div>
+          <textarea id="code-editor" aria-label="Редагування коду" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+        </div>
+        <div class="statusbar"><span id="save-status">● Збережено</span><span id="cursor-status">Рядок 1, стовпець 1</span><span id="language-status">HTML</span><span>UTF-8</span></div>
+      </section>
+      <section class="preview-area" id="preview-area" aria-label="Попередній перегляд"><iframe id="preview-frame" title="Попередній перегляд сторінки" sandbox="allow-scripts"></iframe></section>
+      <aside class="assistant">
+        <div class="assistant-head"><span>✳ AI-асистент</span><small>готовий допомогти</small></div>
+        <div class="chat" id="chat">
+          <div class="welcome" id="welcome">
+            <div class="spark">✳</div>
+            <h2>Почнімо створювати ✨</h2>
+            <p>Опиши ідею — я допоможу перетворити її на код. Можна попросити пояснити або змінити відкритий файл.</p>
+            <div class="suggestions">
+              <button class="suggestion">Зроби стильну сторінку-портфоліо</button>
+              <button class="suggestion">Поясни, як працює цей код</button>
+              <button class="suggestion">Додай адаптивний дизайн для телефона</button>
+            </div>
+          </div>
+          <div id="messages"></div>
+        </div>
+        <form class="chat-compose" id="chat-form">
+          <div class="prompt-box">
+            <textarea id="prompt" placeholder="Опиши, що хочеш створити..." rows="2"></textarea>
+            <div class="compose-bottom"><span class="context-label">Контекст: <span id="context-file">index.html</span></span><button class="send-button" id="send-button" aria-label="Надіслати" type="submit">↑</button></div>
+          </div>
+          <div class="hint">Enter — надіслати · Shift + Enter — новий рядок</div>
+        </form>
+      </aside>
+    </main>
+  </div>
+  <div class="overlay" id="settings-dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
+    <div class="dialog">
+      <h2 id="dialog-title">Підключення моделі</h2>
+      <p>Вкажи API-ключ Gemini, щоб асистент міг генерувати й редагувати код. Ключ діє лише до закриття цієї вкладки.</p>
+      <label class="field">Назва моделі
+        <input id="model-input" value="gemini-4-hydrogen" autocomplete="off">
+      </label>
+      <label class="field">Gemini API key
+        <input id="api-key-input" type="password" placeholder="Встав API-ключ" autocomplete="off">
+      </label>
+      <div class="dialog-note">Запити надсилаються безпосередньо до Gemini API. Не використовуй ключ із широкими правами в публічно розгорнутому застосунку.</div>
+      <div class="dialog-actions"><button class="plain-button" id="settings-cancel" type="button">Скасувати</button><button class="plain-button primary" id="settings-save" type="button">Готово</button></div>
+    </div>
+  </div>
+  <div class="toast" id="toast" role="status"></div>
+  <script>
+    (function () {
+      "use strict";
+      const defaultFiles = {
+        "index.html": "<!doctype html>\n<html lang=\"uk\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <title>Моя перша сторінка</title>\n  <style>\n    body { font-family: system-ui, sans-serif; display: grid; place-items: center; min-height: 100vh; margin: 0; background: #f5f4ef; color: #25251f; }\n    main { max-width: 560px; padding: 40px; text-align: center; }\n    h1 { font-size: clamp(2.5rem, 8vw, 4rem); letter-spacing: -.06em; }\n    p { color: #626258; line-height: 1.7; }\n    a { display: inline-block; margin-top: 14px; padding: 12px 18px; border-radius: 99px; background: #25251f; color: white; text-decoration: none; }\n  </style>\n</head>\n<body>\n  <main>\n    <h1>Привіт, світе! <span>✳</span></h1>\n    <p>Це твоя творча майстерня. Попроси AI змінити цю сторінку або відредагуй код самостійно.</p>\n    <a href=\"#start\">Почати творити</a>\n  </main>\n</body>\n</html>\n",
+        "style.css": "/* Стилі проєкту */\n",
+        "script.js": "// Логіка проєкту\n"
+      };
+      const storeKey = "vibe-studio-project-v1";
+      let project = loadProject();
+      let activeFile = "index.html";
+      let apiKey = "";
+      let modelName = "gemini-4-hydrogen";
+      let installPrompt = null;
+      const editor = document.getElementById("code-editor");
+      const fileTree = document.getElementById("file-tree");
+      const chat = document.getElementById("chat");
+      const messages = document.getElementById("messages");
+      const preview = document.getElementById("preview-area");
+      const editorArea = document.getElementById("editor-area");
+      const dialog = document.getElementById("settings-dialog");
+
+      function loadProject() {
+        try {
+          const saved = JSON.parse(localStorage.getItem(storeKey));
+          if (saved && saved.files && typeof saved.files === "object") {
+            return { name: saved.name || "Мій перший проєкт", files: Object.assign({}, defaultFiles, saved.files) };
+          }
+        } catch (error) {
+          console.warn("Не вдалося завантажити локальний проєкт.", error);
+        }
+        return { name: "Мій перший проєкт", files: Object.assign({}, defaultFiles) };
+      }
+
+      function saveProject() {
+        try {
+          localStorage.setItem(storeKey, JSON.stringify(project));
+          document.getElementById("save-status").textContent = "● Збережено";
+        } catch (error) {
+          document.getElementById("save-status").textContent = "● Не збережено";
+          showToast("Не вдалося зберегти проєкт у браузері.");
+          console.error("Не вдалося зберегти проєкт.", error);
+        }
+      }
+
+      function renderFiles() {
+        fileTree.replaceChildren();
+        Object.keys(project.files).forEach(function (name) {
+          const button = document.createElement("button");
+          button.className = "file-row" + (name === activeFile ? " active" : "");
+          button.dataset.file = name;
+          button.innerHTML = '<span class="file-symbol">●</span><span></span>';
+          button.querySelector("span:last-child").textContent = name;
+          button.addEventListener("click", function () { switchFile(name); });
+          fileTree.appendChild(button);
+        });
+      }
+
+      function switchFile(name) {
+        if (!Object.prototype.hasOwnProperty.call(project.files, name)) return;
+        project.files[activeFile] = editor.value;
+        activeFile = name;
+        editor.value = project.files[name];
+        document.getElementById("active-file-label").textContent = name;
+        document.getElementById("context-file").textContent = name;
+        document.getElementById("language-status").textContent = name.endsWith(".css") ? "CSS" : name.endsWith(".js") ? "JavaScript" : "HTML";
+        updateLines();
+        renderFiles();
+        saveProject();
+      }
+
+      function updateLines() {
+        const count = editor.value.split("\n").length;
+        document.getElementById("line-numbers").textContent = Array.from({ length: count }, function (_, i) { return i + 1; }).join("\n");
+      }
+
+      function showToast(text) {
+        const toast = document.getElementById("toast");
+        toast.textContent = text;
+        toast.classList.add("show");
+        window.setTimeout(function () { toast.classList.remove("show"); }, 2800);
+      }
+
+      function addMessage(text, type) {
+        document.getElementById("welcome").style.display = "none";
+        const item = document.createElement("div");
+        item.className = "message " + type;
+        item.textContent = text;
+        messages.appendChild(item);
+        chat.scrollTop = chat.scrollHeight;
+        return item;
+      }
+
+      function refreshPreview() {
+        project.files[activeFile] = editor.value;
+        let html = project.files["index.html"] || "<!doctype html><html><head></head><body></body></html>";
+        const styles = Object.keys(project.files).filter(function (name) { return name.endsWith(".css"); })
+          .map(function (name) { return "<style>\n" + project.files[name] + "\n</style>"; }).join("\n");
+        const scripts = Object.keys(project.files).filter(function (name) { return name.endsWith(".js"); })
+          .map(function (name) { return "<scr" + "ipt>\n" + project.files[name] + "\n</scr" + "ipt>"; }).join("\n");
+        if (styles) html = /<\/head>/i.test(html) ? html.replace(/<\/head>/i, styles + "\n</head>") : styles + "\n" + html;
+        if (scripts) html = /<\/body>/i.test(html) ? html.replace(/<\/body>/i, scripts + "\n</body>") : html + "\n" + scripts;
+        document.getElementById("preview-frame").srcdoc = html;
+      }
+
+      function openSettings() {
+        document.getElementById("model-input").value = modelName;
+        document.getElementById("api-key-input").value = apiKey;
+        dialog.classList.add("open");
+        document.getElementById("model-input").focus();
+      }
+
+      async function sendPrompt(text) {
+        const promptText = text.trim();
+        if (!promptText) return;
+        if (!apiKey) {
+          openSettings();
+          showToast("Додай API-ключ, щоб почати діалог із моделлю.");
+          return;
+        }
+        addMessage(promptText, "user");
+        document.getElementById("prompt").value = "";
+        const loading = addMessage("Думаю над задачею…", "assistant thinking");
+        document.getElementById("send-button").disabled = true;
+        project.files[activeFile] = editor.value;
+        const requestText = "Поточний файл: " + activeFile + "\nВміст файлу:\n```" + activeFile.split(".").pop() + "\n" + editor.value + "\n```\n\nЗапит користувача: " + promptText +
+          "\n\nЯкщо користувач просить змінити або створити код, поверни повний вміст оновленого поточного файлу в одному fenced code block. Перед кодом коротко поясни зміни українською. Якщо просять пояснення або пораду, відповідай звичайним текстом без code block.";
+        try {
+          const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(modelName) + ":generateContent?key=" + encodeURIComponent(apiKey), {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: "Ти — уважний AI-помічник для вайбкодингу. Відповідай українською. Генеруй безпечний, працездатний код і зберігай наявну поведінку, якщо користувач не просив її змінити." }] },
+              contents: [{ role: "user", parts: [{ text: requestText }] }],
+              generationConfig: { temperature: 0.7 }
+            })
+          });
+          const result = await response.json();
+          if (!response.ok) {
+            const detail = result.error && result.error.message ? result.error.message : "HTTP " + response.status;
+            throw new Error(detail);
+          }
+          const answer = (result.candidates && result.candidates[0] && result.candidates[0].content && result.candidates[0].content.parts || [])
+            .map(function (part) { return part.text || ""; }).join("\n").trim();
+          if (!answer) throw new Error("Модель повернула порожню відповідь.");
+          loading.classList.remove("thinking");
+          loading.textContent = answer;
+          const match = answer.match(/```(?:[\w+-]+)?\s*\n([\s\S]*?)```/);
+          if (match) {
+            const apply = document.createElement("button");
+            apply.className = "plain-button";
+            apply.textContent = "Застосувати до " + activeFile;
+            apply.style.marginTop = "9px";
+            apply.addEventListener("click", function () {
+              editor.value = match[1].replace(/\n$/, "");
+              project.files[activeFile] = editor.value;
+              updateLines();
+              saveProject();
+              refreshPreview();
+              showToast("Зміни застосовано до " + activeFile);
+            });
+            loading.appendChild(document.createElement("br"));
+            loading.appendChild(apply);
+          }
+        } catch (error) {
+          loading.classList.remove("assistant", "thinking");
+          loading.classList.add("error");
+          loading.textContent = "Не вдалося отримати відповідь: " + error.message;
+        } finally {
+          document.getElementById("send-button").disabled = false;
+          chat.scrollTop = chat.scrollHeight;
+        }
+      }
+
+      editor.value = project.files[activeFile];
+      document.getElementById("rename-project").firstChild.textContent = project.name + " ";
+      renderFiles();
+      updateLines();
+      editor.addEventListener("input", function () {
+        project.files[activeFile] = editor.value;
+        updateLines();
+        saveProject();
+      });
+      editor.addEventListener("scroll", function () {
+        document.getElementById("line-numbers").scrollTop = editor.scrollTop;
+      });
+      editor.addEventListener("keyup", updateCursor);
+      editor.addEventListener("click", updateCursor);
+      function updateCursor() {
+        const before = editor.value.slice(0, editor.selectionStart).split("\n");
+        document.getElementById("cursor-status").textContent = "Рядок " + before.length + ", стовпець " + (before[before.length - 1].length + 1);
+      }
+      document.getElementById("chat-form").addEventListener("submit", function (event) {
+        event.preventDefault();
+        sendPrompt(document.getElementById("prompt").value);
+      });
+      document.getElementById("prompt").addEventListener("keydown", function (event) {
+        if (event.key === "Enter" && !event.shiftKey) {
+          event.preventDefault();
+          document.getElementById("chat-form").requestSubmit();
+        }
+      });
+      document.querySelectorAll(".suggestion").forEach(function (button) {
+        button.addEventListener("click", function () { document.getElementById("prompt").value = button.textContent; document.getElementById("prompt").focus(); });
+      });
+      document.getElementById("settings-open").addEventListener("click", openSettings);
+      document.getElementById("settings-cancel").addEventListener("click", function () { dialog.classList.remove("open"); });
+      document.getElementById("settings-save").addEventListener("click", function () {
+        modelName = document.getElementById("model-input").value.trim();
+        apiKey = document.getElementById("api-key-input").value.trim();
+        if (!modelName) { showToast("Вкажи назву моделі."); return; }
+        document.getElementById("model-label").textContent = modelName.replace(/^gemini-/i, "Gemini ").replace(/-/g, " ");
+        dialog.classList.remove("open");
+        showToast(apiKey ? "Налаштування моделі збережено до закриття вкладки." : "Ключ видалено з налаштувань.");
+      });
+      dialog.addEventListener("click", function (event) { if (event.target === dialog) dialog.classList.remove("open"); });
+      document.getElementById("preview-toggle").addEventListener("click", function () {
+        const visible = preview.classList.toggle("visible");
+        editorArea.style.display = visible ? "none" : "grid";
+        if (visible) refreshPreview();
+        document.getElementById("preview-toggle").innerHTML = visible ? "⌘ <span>До коду</span>" : "▶ <span>Прев’ю</span>";
+      });
+      document.getElementById("download-button").addEventListener("click", function () {
+        const blob = new Blob([editor.value], { type: "text/plain;charset=utf-8" });
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(blob);
+        link.download = activeFile;
+        link.click();
+        URL.revokeObjectURL(link.href);
+      });
+      document.getElementById("add-file").addEventListener("click", function () {
+        const name = window.prompt("Назва файлу (наприклад, about.html):");
+        if (!name) return;
+        const safeName = name.trim().replace(/[\\/:*?"<>|]/g, "");
+        if (!safeName || safeName.length > 80) { showToast("Перевір назву файлу."); return; }
+        if (Object.prototype.hasOwnProperty.call(project.files, safeName)) { showToast("Файл із такою назвою вже існує."); return; }
+        project.files[safeName] = "";
+        switchFile(safeName);
+      });
+      document.getElementById("rename-project").addEventListener("click", function () {
+        const name = window.prompt("Назва проєкту:", project.name);
+        if (name && name.trim()) {
+          project.name = name.trim().slice(0, 60);
+          document.getElementById("rename-project").firstChild.textContent = project.name + " ";
+          saveProject();
+        }
+      });
+      window.addEventListener("beforeinstallprompt", function (event) {
+        event.preventDefault();
+        installPrompt = event;
+        document.getElementById("install-button").style.color = "var(--lime)";
+      });
+      document.getElementById("install-button").addEventListener("click", async function () {
+        if (!installPrompt) { showToast("У браузері відкрий меню ⋮ і вибери «Установити застосунок»."); return; }
+        installPrompt.prompt();
+        await installPrompt.userChoice;
+        installPrompt = null;
+      });
+      if ("serviceWorker" in navigator && location.protocol !== "file:") {
+        window.addEventListener("load", function () {
+          navigator.serviceWorker.register("./sw.js").catch(function (error) {
+            console.error("Не вдалося зареєструвати офлайн-кеш.", error);
+          });
+        });
+      }
+    }());
+  </script>
+</body>
+</html>
