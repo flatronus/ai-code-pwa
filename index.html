@@ -37,6 +37,7 @@
     .model-chip { display: flex; align-items: center; gap: 8px; padding: 7px 11px; border: 1px solid #393144; border-radius: 8px; background: #201d29; color: #e7d8ff; font-size: 12px; }
     .model-dot { width: 7px; height: 7px; border-radius: 99px; background: var(--purple); box-shadow: 0 0 9px var(--purple); }
     #model-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #top-token-usage { flex: none; padding-left: 7px; border-left: 1px solid #4b3d5c; color: #c7b6df; font-size: 10px; font-weight: 650; white-space: nowrap; }
     .version-badge { flex: none; padding: 3px 6px; border: 1px solid #454650; border-radius: 5px; color: #b6b5c1; font-size: 9px; font-weight: 600; letter-spacing: .02em; }
     .icon-button, .plain-button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: #c4c3ce; cursor: pointer; }
     .icon-button { width: 36px; height: 36px; font-size: 17px; }
@@ -182,7 +183,8 @@
       <div class="brand"><span class="brand-mark">✳</span> VIBE STUDIO</div>
       <button class="project-name" id="rename-project" title="Перейменувати проєкт">Без назви <span aria-hidden="true">⌄</span></button>
       <div class="top-spacer"></div>
-      <div class="model-chip" title="Модель можна змінити в налаштуваннях"><span class="model-dot"></span><span id="model-label">Gemini 4 Hydrogen</span><span class="version-badge" title="Версія застосунку">v1.6.0</span></div>
+      <span class="version-badge" title="Версія застосунку">v1.6.1</span>
+      <div class="model-chip" title="Модель і денне використання безкоштовних токенів"><span class="model-dot"></span><span id="model-label">Gemini 4 Hydrogen</span><span id="top-token-usage">0% сьогодні</span></div>
       <button class="plain-button" id="preview-toggle">▶ <span>Прев’ю</span></button>
       <button class="icon-button" id="settings-open" aria-label="Налаштування моделі" title="Налаштування">⚙</button>
     </header>
@@ -248,7 +250,7 @@
             </div>
           </div>
           <div class="usage-panel" id="usage-panel">
-            <div class="usage-line"><span>Безкоштовні токени</span><span id="usage-label">0 / 1 000 000 (0%)</span></div>
+            <div class="usage-line"><span>Денні безкоштовні токени</span><span id="usage-label">0 / 1 000 000 сьогодні (0%)</span></div>
             <div class="usage-track"><div class="usage-fill" id="usage-fill"></div></div>
           </div>
           <div class="hint">Enter — надіслати · Shift + Enter — новий рядок</div>
@@ -266,7 +268,7 @@
       <label class="field">Gemini API key
         <input id="api-key-input" type="password" placeholder="Встав API-ключ" autocomplete="off">
       </label>
-      <label class="field">Ліміт безкоштовних токенів
+      <label class="field">Денний ліміт безкоштовних токенів
         <input id="token-limit-input" type="number" min="1" step="1000" value="1000000">
       </label>
       <div class="dialog-note">Лічильник будується на token usage, який повертає Gemini API, і додається до локального підсумку. Для точного ліміту вашого тарифного плану вкажи власне значення. Прямий доступ до розмови іншого AI-агента браузер не має.</div>
@@ -294,6 +296,8 @@
       let modelName = "gemini-4-hydrogen";
       let tokenLimit = 1000000;
       let usedTokens = 0;
+      let dailyUsedTokens = 0;
+      let usageDate = "";
       let chatAttachments = [];
       const chatStoreKey = "vibe-studio-chat-v1";
       const usageStoreKey = "vibe-studio-token-usage-v1";
@@ -322,6 +326,8 @@
         if (savedUsage) {
           usedTokens = Number(savedUsage.usedTokens) || 0;
           tokenLimit = Number(savedUsage.tokenLimit) > 0 ? Number(savedUsage.tokenLimit) : 1000000;
+          dailyUsedTokens = Number(savedUsage.dailyUsedTokens) || 0;
+          usageDate = String(savedUsage.usageDate || "");
         }
         const savedChat = JSON.parse(localStorage.getItem(chatStoreKey));
         chatHistory = Array.isArray(savedChat) ? savedChat.slice(-40) : [];
@@ -935,15 +941,30 @@
       }
 
       function updateTokenUsage() {
-        const percent = tokenLimit > 0 ? Math.min(100, (usedTokens / tokenLimit) * 100) : 0;
+        const today = new Date();
+        const todayKey = today.getFullYear() + "-" + String(today.getMonth() + 1).padStart(2, "0") + "-" + String(today.getDate()).padStart(2, "0");
+        if (usageDate !== todayKey) {
+          usageDate = todayKey;
+          dailyUsedTokens = 0;
+        }
+        const percent = tokenLimit > 0 ? Math.min(100, (dailyUsedTokens / tokenLimit) * 100) : 0;
         const formatter = new Intl.NumberFormat("uk-UA");
         document.getElementById("usage-label").textContent =
-          formatter.format(usedTokens) + " / " + formatter.format(tokenLimit) + " (" + percent.toFixed(1).replace(".0", "") + "%)";
+          formatter.format(dailyUsedTokens) + " / " + formatter.format(tokenLimit) + " сьогодні (" + percent.toFixed(1).replace(".0", "") + "%)";
+        document.getElementById("top-token-usage").textContent =
+          percent.toFixed(1).replace(".0", "") + "% сьогодні";
+        document.getElementById("top-token-usage").title =
+          formatter.format(dailyUsedTokens) + " із " + formatter.format(tokenLimit) + " денних безкоштовних токенів";
         const fill = document.getElementById("usage-fill");
         fill.style.width = percent + "%";
         fill.className = "usage-fill" + (percent >= 90 ? " danger" : percent >= 70 ? " warning" : "");
         try {
-          localStorage.setItem(usageStoreKey, JSON.stringify({ usedTokens: usedTokens, tokenLimit: tokenLimit }));
+          localStorage.setItem(usageStoreKey, JSON.stringify({
+            usedTokens: usedTokens,
+            dailyUsedTokens: dailyUsedTokens,
+            usageDate: usageDate,
+            tokenLimit: tokenLimit
+          }));
         } catch (error) {
           console.warn("Не вдалося зберегти лічильник токенів.", error);
         }
@@ -1166,6 +1187,13 @@
             (Number(usage.promptTokenCount) || 0) + (Number(usage.candidatesTokenCount) || 0) + (Number(usage.thoughtsTokenCount) || 0);
           if (responseTokens) {
             usedTokens += responseTokens;
+            const today = new Date();
+            const todayKey = today.getFullYear() + "-" + String(today.getMonth() + 1).padStart(2, "0") + "-" + String(today.getDate()).padStart(2, "0");
+            if (usageDate !== todayKey) {
+              usageDate = todayKey;
+              dailyUsedTokens = 0;
+            }
+            dailyUsedTokens += responseTokens;
             updateTokenUsage();
           }
           loading.classList.remove("thinking");
