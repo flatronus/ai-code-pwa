@@ -108,6 +108,18 @@
     #prompt::placeholder { color: #737582; }
     .compose-bottom { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; }
     .context-label { color: #838491; font-size: 10px; }
+    .attachment-row { display: none; flex-wrap: wrap; gap: 5px; margin: 7px 0 2px; }
+    .attachment-row.has-items { display: flex; }
+    .attachment-chip { display: inline-flex; align-items: center; gap: 5px; max-width: 180px; padding: 4px 7px; border: 1px solid #3a3b46; border-radius: 999px; color: #cfcfd8; background: #24252d; font-size: 9px; }
+    .attachment-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .attachment-chip button { width: 16px; height: 16px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #9a9baa; cursor: pointer; }
+    .attach-button { width: 31px; height: 31px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: #b8b8c4; cursor: pointer; }
+    .usage-panel { margin: 0 12px 8px; color: #858693; font-size: 9px; }
+    .usage-line { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 5px; }
+    .usage-track { height: 4px; overflow: hidden; border-radius: 999px; background: #2a2b33; }
+    .usage-fill { height: 100%; width: 0; border-radius: 999px; background: var(--lime); transition: width .25s ease; }
+    .usage-fill.warning { background: #ffd166; }
+    .usage-fill.danger { background: #ff7b83; }
     .send-button { display: grid; place-items: center; width: 31px; height: 31px; border: 0; border-radius: 8px; background: var(--lime); color: #171910; font-size: 16px; font-weight: 800; cursor: pointer; }
     .send-button:disabled { opacity: .45; cursor: wait; }
     .hint { margin: 8px 2px 0; color: #747581; text-align: center; font-size: 9px; }
@@ -161,7 +173,7 @@
       <div class="brand"><span class="brand-mark">✳</span> VIBE STUDIO</div>
       <button class="project-name" id="rename-project" title="Перейменувати проєкт">Без назви <span aria-hidden="true">⌄</span></button>
       <div class="top-spacer"></div>
-      <div class="model-chip" title="Модель можна змінити в налаштуваннях"><span class="model-dot"></span><span id="model-label">Gemini 4 Hydrogen</span><span class="version-badge" title="Версія застосунку">v1.4.0</span></div>
+      <div class="model-chip" title="Модель можна змінити в налаштуваннях"><span class="model-dot"></span><span id="model-label">Gemini 4 Hydrogen</span><span class="version-badge" title="Версія застосунку">v1.5.0</span></div>
       <button class="plain-button" id="preview-toggle">▶ <span>Прев’ю</span></button>
       <button class="icon-button" id="settings-open" aria-label="Налаштування моделі" title="Налаштування">⚙</button>
     </header>
@@ -216,7 +228,18 @@
         <form class="chat-compose" id="chat-form">
           <div class="prompt-box">
             <textarea id="prompt" placeholder="Опиши, що хочеш створити..." rows="2"></textarea>
-            <div class="compose-bottom"><span class="context-label">Контекст: <span id="context-file">index.html</span></span><button class="send-button" id="send-button" aria-label="Надіслати" type="submit">↑</button></div>
+            <div class="attachment-row" id="attachment-row"></div>
+            <div class="compose-bottom">
+              <span class="context-label">Контекст: <span id="context-file">index.html</span></span>
+              <div style="display:flex;align-items:center;gap:6px">
+                <button class="attach-button" id="attach-file" type="button" title="Додати файл" aria-label="Додати файл">＋</button>
+                <button class="send-button" id="send-button" aria-label="Надіслати" type="submit">↑</button>
+              </div>
+            </div>
+          </div>
+          <div class="usage-panel" id="usage-panel">
+            <div class="usage-line"><span>Безкоштовні токени</span><span id="usage-label">0 / 1 000 000 (0%)</span></div>
+            <div class="usage-track"><div class="usage-fill" id="usage-fill"></div></div>
           </div>
           <div class="hint">Enter — надіслати · Shift + Enter — новий рядок</div>
         </form>
@@ -233,12 +256,17 @@
       <label class="field">Gemini API key
         <input id="api-key-input" type="password" placeholder="Встав API-ключ" autocomplete="off">
       </label>
+      <label class="field">Ліміт безкоштовних токенів
+        <input id="token-limit-input" type="number" min="1" step="1000" value="1000000">
+      </label>
+      <div class="dialog-note">Лічильник будується на token usage, який повертає Gemini API, і додається до локального підсумку. Для точного ліміту вашого тарифного плану вкажи власне значення. Прямий доступ до розмови іншого AI-агента браузер не має.</div>
       <div class="dialog-note">Запити надсилаються безпосередньо до Gemini API. Не використовуй ключ із широкими правами в публічно розгорнутому застосунку.</div>
       <div class="dialog-actions"><button class="plain-button" id="settings-cancel" type="button">Скасувати</button><button class="plain-button primary" id="settings-save" type="button">Готово</button></div>
     </div>
   </div>
   <div class="toast" id="toast" role="status"></div>
   <input id="folder-input" type="file" webkitdirectory multiple hidden>
+  <input id="chat-file-input" type="file" multiple hidden>
   <script>
     (function () {
       "use strict";
@@ -254,6 +282,12 @@
       let activeFile = "index.html";
       let apiKey = "";
       let modelName = "gemini-4-hydrogen";
+      let tokenLimit = 1000000;
+      let usedTokens = 0;
+      let chatAttachments = [];
+      const chatStoreKey = "vibe-studio-chat-v1";
+      const usageStoreKey = "vibe-studio-token-usage-v1";
+      let chatHistory = [];
       let installPrompt = null;
       let directoryHandle = null;
       let folderImported = false;
@@ -271,6 +305,18 @@
       const preview = document.getElementById("preview-area");
       const editorArea = document.getElementById("editor-area");
       const dialog = document.getElementById("settings-dialog");
+
+      try {
+        const savedUsage = JSON.parse(localStorage.getItem(usageStoreKey));
+        if (savedUsage) {
+          usedTokens = Number(savedUsage.usedTokens) || 0;
+          tokenLimit = Number(savedUsage.tokenLimit) > 0 ? Number(savedUsage.tokenLimit) : 1000000;
+        }
+        const savedChat = JSON.parse(localStorage.getItem(chatStoreKey));
+        chatHistory = Array.isArray(savedChat) ? savedChat.slice(-40) : [];
+      } catch (error) {
+        console.warn("Не вдалося завантажити історію чату.", error);
+      }
 
       function loadProject() {
         try {
@@ -812,12 +858,39 @@
         window.setTimeout(function () { toast.classList.remove("show"); }, 2800);
       }
 
-      function addMessage(text, type) {
+      function saveChatHistory() {
+        try {
+          localStorage.setItem(chatStoreKey, JSON.stringify(chatHistory.slice(-40)));
+        } catch (error) {
+          console.warn("Не вдалося зберегти історію чату.", error);
+        }
+      }
+
+      function updateTokenUsage() {
+        const percent = tokenLimit > 0 ? Math.min(100, (usedTokens / tokenLimit) * 100) : 0;
+        const formatter = new Intl.NumberFormat("uk-UA");
+        document.getElementById("usage-label").textContent =
+          formatter.format(usedTokens) + " / " + formatter.format(tokenLimit) + " (" + percent.toFixed(1).replace(".0", "") + "%)";
+        const fill = document.getElementById("usage-fill");
+        fill.style.width = percent + "%";
+        fill.className = "usage-fill" + (percent >= 90 ? " danger" : percent >= 70 ? " warning" : "");
+        try {
+          localStorage.setItem(usageStoreKey, JSON.stringify({ usedTokens: usedTokens, tokenLimit: tokenLimit }));
+        } catch (error) {
+          console.warn("Не вдалося зберегти лічильник токенів.", error);
+        }
+      }
+
+      function addMessage(text, type, persist) {
         const item = document.createElement("div");
         item.className = "message " + type;
         item.textContent = text;
         messages.appendChild(item);
         chat.scrollTop = chat.scrollHeight;
+        if (persist && (type === "user" || type === "assistant")) {
+          chatHistory.push({ text: text, role: type === "user" ? "user" : "assistant" });
+          saveChatHistory();
+        }
         return item;
       }
 
@@ -836,39 +909,72 @@
       function openSettings() {
         document.getElementById("model-input").value = modelName;
         document.getElementById("api-key-input").value = apiKey;
+        document.getElementById("token-limit-input").value = String(tokenLimit);
         dialog.classList.add("open");
         document.getElementById("model-input").focus();
+      }
+
+      function renderAttachments() {
+        const row = document.getElementById("attachment-row");
+        row.replaceChildren();
+        row.classList.toggle("has-items", chatAttachments.length > 0);
+        chatAttachments.forEach(function (attachment, index) {
+          const chip = document.createElement("span");
+          chip.className = "attachment-chip";
+          const label = document.createElement("span");
+          label.textContent = attachment.name;
+          label.title = attachment.name;
+          const remove = document.createElement("button");
+          remove.type = "button";
+          remove.textContent = "×";
+          remove.setAttribute("aria-label", "Прибрати " + attachment.name);
+          remove.addEventListener("click", function () {
+            chatAttachments.splice(index, 1);
+            renderAttachments();
+          });
+          chip.appendChild(label);
+          chip.appendChild(remove);
+          row.appendChild(chip);
+        });
       }
 
       async function sendPrompt(text) {
         const promptText = text.trim();
         if (!promptText) return;
-        if (!activeFile) {
-          showToast("Спочатку відкрий або створи файл.");
-          return;
-        }
+        const historySnapshot = chatHistory.slice(-20);
         if (!apiKey) {
           openSettings();
           showToast("Додай API-ключ, щоб почати діалог із моделлю.");
           return;
         }
-        addMessage(promptText, "user");
+        addMessage(promptText, "user", true);
         document.getElementById("prompt").value = "";
         const loading = addMessage("Думаю над задачею…", "assistant thinking");
         document.getElementById("send-button").disabled = true;
         const targetProject = project;
         const targetFile = activeFile;
         const targetContent = editor.value;
-        project.files[targetFile] = targetContent;
-        const requestText = "Поточний файл: " + targetFile + "\nВміст файлу:\n```" + targetFile.split(".").pop() + "\n" + targetContent + "\n```\n\nЗапит користувача: " + promptText +
+        if (targetFile) project.files[targetFile] = targetContent;
+        const attachmentText = chatAttachments.map(function (attachment) {
+          return "Прикріплений файл: " + attachment.name + "\n```text\n" + attachment.content.slice(0, 500000) + "\n```";
+        }).join("\n\n");
+        const activeFileContext = targetFile
+          ? "Поточний файл: " + targetFile + "\nВміст файлу:\n```" + targetFile.split(".").pop() + "\n" + targetContent + "\n```"
+          : "Активного файла нема.";
+        const requestText = activeFileContext + (attachmentText ? "\n\n" + attachmentText : "") + "\n\nЗапит користувача: " + promptText +
           "\n\nЯкщо користувач просить змінити або створити код, поверни повний вміст оновленого поточного файлу в одному fenced code block. Перед кодом коротко поясни зміни українською. Якщо просять пояснення або пораду, відповідай звичайним текстом без code block.";
+        const geminiHistory = historySnapshot.map(function (entry) {
+          return { role: entry.role === "assistant" ? "model" : "user", parts: [{ text: entry.text }] };
+        });
+        chatAttachments = [];
+        renderAttachments();
         try {
           const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(modelName) + ":generateContent?key=" + encodeURIComponent(apiKey), {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               systemInstruction: { parts: [{ text: "Ти — уважний AI-помічник для вайбкодингу. Відповідай українською. Генеруй безпечний, працездатний код і зберігай наявну поведінку, якщо користувач не просив її змінити." }] },
-              contents: [{ role: "user", parts: [{ text: requestText }] }],
+              contents: geminiHistory.concat([{ role: "user", parts: [{ text: requestText }] }]),
               generationConfig: { temperature: 0.7 }
             })
           });
@@ -880,8 +986,17 @@
           const answer = (result.candidates && result.candidates[0] && result.candidates[0].content && result.candidates[0].content.parts || [])
             .map(function (part) { return part.text || ""; }).join("\n").trim();
           if (!answer) throw new Error("Модель повернула порожню відповідь.");
+          const usage = result.usageMetadata || {};
+          const responseTokens = Number(usage.totalTokenCount) ||
+            (Number(usage.promptTokenCount) || 0) + (Number(usage.candidatesTokenCount) || 0) + (Number(usage.thoughtsTokenCount) || 0);
+          if (responseTokens) {
+            usedTokens += responseTokens;
+            updateTokenUsage();
+          }
           loading.classList.remove("thinking");
           loading.textContent = answer;
+          chatHistory.push({ text: answer, role: "assistant" });
+          saveChatHistory();
           const match = answer.match(/```(?:[\w+-]+)?\s*\n([\s\S]*?)```/);
           if (match) {
             const apply = document.createElement("button");
@@ -917,6 +1032,12 @@
         }
       }
 
+        chatHistory.forEach(function (entry) {
+          addMessage(entry.text, entry.role === "user" ? "user" : "assistant", false);
+        });
+        updateTokenUsage();
+        renderAttachments();
+
       activeFile = selectProjectFile(project.files);
       selectedFolderPath = activeFile ? activeFile.split("/").slice(0, -1).join("/") : "";
       selectedEntry = activeFile ? { type: "file", path: activeFile } : { type: "folder", path: "" };
@@ -944,6 +1065,32 @@
       document.getElementById("chat-form").addEventListener("submit", function (event) {
         event.preventDefault();
         sendPrompt(document.getElementById("prompt").value);
+      });
+      document.getElementById("attach-file").addEventListener("click", function () {
+        document.getElementById("chat-file-input").click();
+      });
+      document.getElementById("chat-file-input").addEventListener("change", async function (event) {
+        const files = Array.from(event.target.files || []);
+        for (const file of files) {
+          if (file.size > 1024 * 1024) {
+            showToast("Файл «" + file.name + "» більший за 1 МБ.");
+            continue;
+          }
+          let content = "";
+          try {
+            content = await file.text();
+          } catch (error) {
+            showToast("Не вдалося прочитати «" + file.name + "».");
+            continue;
+          }
+          if (chatAttachments.length >= 5) {
+            showToast("Можна прикріпити до 5 файлів.");
+            break;
+          }
+          chatAttachments.push({ name: file.name, content: content });
+        }
+        event.target.value = "";
+        renderAttachments();
       });
       document.getElementById("prompt").addEventListener("keydown", function (event) {
         if (event.key === "Enter" && !event.shiftKey) {
@@ -980,8 +1127,10 @@
       document.getElementById("settings-save").addEventListener("click", function () {
         modelName = document.getElementById("model-input").value.trim();
         apiKey = document.getElementById("api-key-input").value.trim();
+        tokenLimit = Math.max(1, Number(document.getElementById("token-limit-input").value) || 1000000);
         if (!modelName) { showToast("Вкажи назву моделі."); return; }
         document.getElementById("model-label").textContent = modelName.replace(/^gemini-/i, "Gemini ").replace(/-/g, " ");
+        updateTokenUsage();
         dialog.classList.remove("open");
         showToast(apiKey ? "Налаштування моделі збережено до закриття вкладки." : "Ключ видалено з налаштувань.");
       });
