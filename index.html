@@ -183,7 +183,7 @@
       <div class="brand"><span class="brand-mark">✳</span> VIBE STUDIO</div>
       <button class="project-name" id="rename-project" title="Перейменувати проєкт">Без назви <span aria-hidden="true">⌄</span></button>
       <div class="top-spacer"></div>
-      <span class="version-badge" title="Версія застосунку">v1.6.1</span>
+      <span class="version-badge" title="Версія застосунку">v1.6.2</span>
       <div class="model-chip" title="Модель і денне використання безкоштовних токенів"><span class="model-dot"></span><span id="model-label">Gemini 4 Hydrogen</span><span id="top-token-usage">0% сьогодні</span></div>
       <button class="plain-button" id="preview-toggle">▶ <span>Прев’ю</span></button>
       <button class="icon-button" id="settings-open" aria-label="Налаштування моделі" title="Налаштування">⚙</button>
@@ -271,7 +271,7 @@
       <label class="field">Денний ліміт безкоштовних токенів
         <input id="token-limit-input" type="number" min="1" step="1000" value="1000000">
       </label>
-      <div class="dialog-note">Лічильник будується на token usage, який повертає Gemini API, і додається до локального підсумку. Для точного ліміту вашого тарифного плану вкажи власне значення. Прямий доступ до розмови іншого AI-агента браузер не має.</div>
+      <div class="dialog-note">Лічильник спочатку читає usageMetadata Gemini. Якщо API його не повертає, застосунок показує локальну оцінку за кількістю символів запиту й відповіді. Офіційного поточного балансу Gemini нетипово запитати з браузера.</div>
       <div class="dialog-note">Запити надсилаються безпосередньо до Gemini API. Не використовуй ключ із широкими правами в публічно розгорнутому застосунку.</div>
       <div class="dialog-actions"><button class="plain-button" id="settings-cancel" type="button">Скасувати</button><button class="plain-button primary" id="settings-save" type="button">Готово</button></div>
     </div>
@@ -298,6 +298,7 @@
       let usedTokens = 0;
       let dailyUsedTokens = 0;
       let usageDate = "";
+      let usageIsEstimated = false;
       let chatAttachments = [];
       const chatStoreKey = "vibe-studio-chat-v1";
       const usageStoreKey = "vibe-studio-token-usage-v1";
@@ -328,6 +329,7 @@
           tokenLimit = Number(savedUsage.tokenLimit) > 0 ? Number(savedUsage.tokenLimit) : 1000000;
           dailyUsedTokens = Number(savedUsage.dailyUsedTokens) || 0;
           usageDate = String(savedUsage.usageDate || "");
+          usageIsEstimated = Boolean(savedUsage.usageIsEstimated);
         }
         const savedChat = JSON.parse(localStorage.getItem(chatStoreKey));
         chatHistory = Array.isArray(savedChat) ? savedChat.slice(-40) : [];
@@ -950,11 +952,14 @@
         const percent = tokenLimit > 0 ? Math.min(100, (dailyUsedTokens / tokenLimit) * 100) : 0;
         const formatter = new Intl.NumberFormat("uk-UA");
         document.getElementById("usage-label").textContent =
-          formatter.format(dailyUsedTokens) + " / " + formatter.format(tokenLimit) + " сьогодні (" + percent.toFixed(1).replace(".0", "") + "%)";
+          formatter.format(dailyUsedTokens) + " / " + formatter.format(tokenLimit) +
+          " сьогодні (" + percent.toFixed(1).replace(".0", "") + "%" +
+          (usageIsEstimated ? ", оцінка" : "") + ")";
         document.getElementById("top-token-usage").textContent =
           percent.toFixed(1).replace(".0", "") + "% сьогодні";
         document.getElementById("top-token-usage").title =
-          formatter.format(dailyUsedTokens) + " із " + formatter.format(tokenLimit) + " денних безкоштовних токенів";
+          formatter.format(dailyUsedTokens) + " із " + formatter.format(tokenLimit) +
+          " денних безкоштовних токенів (" + (usageIsEstimated ? "локальна оцінка" : "дані Gemini") + ")";
         const fill = document.getElementById("usage-fill");
         fill.style.width = percent + "%";
         fill.className = "usage-fill" + (percent >= 90 ? " danger" : percent >= 70 ? " warning" : "");
@@ -963,6 +968,7 @@
             usedTokens: usedTokens,
             dailyUsedTokens: dailyUsedTokens,
             usageDate: usageDate,
+            usageIsEstimated: usageIsEstimated,
             tokenLimit: tokenLimit
           }));
         } catch (error) {
@@ -1185,15 +1191,18 @@
           const usage = result.usageMetadata || {};
           const responseTokens = Number(usage.totalTokenCount) ||
             (Number(usage.promptTokenCount) || 0) + (Number(usage.candidatesTokenCount) || 0) + (Number(usage.thoughtsTokenCount) || 0);
-          if (responseTokens) {
-            usedTokens += responseTokens;
+          const estimatedTokens = Math.ceil((requestText.length + answer.length) / 4);
+          const countedTokens = responseTokens || estimatedTokens;
+          if (countedTokens) {
+            usedTokens += countedTokens;
+            usageIsEstimated = !responseTokens;
             const today = new Date();
             const todayKey = today.getFullYear() + "-" + String(today.getMonth() + 1).padStart(2, "0") + "-" + String(today.getDate()).padStart(2, "0");
             if (usageDate !== todayKey) {
               usageDate = todayKey;
               dailyUsedTokens = 0;
             }
-            dailyUsedTokens += responseTokens;
+            dailyUsedTokens += countedTokens;
             updateTokenUsage();
           }
           loading.classList.remove("thinking");
