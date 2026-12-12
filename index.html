@@ -168,7 +168,7 @@
     <main class="workspace">
       <nav class="rail" aria-label="Навігація">
         <button class="rail-button active" title="Редактор" aria-label="Редактор">⌘</button>
-        <button class="rail-button" id="files-toggle" title="Провідник файлів" aria-label="Провідник файлів">▤</button>
+        <button class="rail-button" id="files-toggle" title="Провідник файлів" aria-label="Провідник файлів" aria-controls="file-tree" aria-expanded="false">▤</button>
         <button class="rail-button" title="Історія чату" aria-label="Історія чату">◷</button>
         <button class="rail-button rail-bottom" id="install-button" title="Встановити застосунок" aria-label="Встановити застосунок">⇩</button>
       </nav>
@@ -387,7 +387,8 @@
             toggle.setAttribute("aria-label", toggle.title);
             toggle.setAttribute("aria-expanded", String(!isCollapsed));
             toggle.textContent = isCollapsed ? "▸" : "▾";
-            toggle.addEventListener("click", function () {
+            toggle.addEventListener("click", function (event) {
+              event.stopPropagation();
               if (collapsedFolders.has(folder.path)) collapsedFolders.delete(folder.path);
               else collapsedFolders.add(folder.path);
               renderFiles();
@@ -398,7 +399,8 @@
             button.setAttribute("aria-pressed", String(Boolean(isSelected)));
             button.innerHTML = '<span class="file-symbol">▰</span><span class="file-name"></span>';
             button.querySelector(".file-name").textContent = name;
-            button.addEventListener("click", function () {
+            button.addEventListener("click", function (event) {
+              event.stopPropagation();
               selectedFolderPath = folder.path;
               selectedEntry = { type: "folder", path: folder.path };
               collapsedFolders.delete(folder.path);
@@ -420,7 +422,8 @@
             button.querySelector(".file-name").textContent = file.name;
             button.title = file.path;
             button.setAttribute("aria-pressed", String(Boolean(isSelected)));
-            button.addEventListener("click", function () {
+            button.addEventListener("click", function (event) {
+              event.stopPropagation();
               selectedFolderPath = file.path.split("/").slice(0, -1).join("/");
               selectedEntry = { type: "file", path: file.path };
               if (!editable) {
@@ -950,19 +953,26 @@
       });
       document.getElementById("open-folder").addEventListener("click", openProjectFolder);
       document.getElementById("folder-input").addEventListener("change", importSelectedFolder);
-      document.getElementById("root-folder-select").addEventListener("click", function () {
+      document.getElementById("root-folder-select").addEventListener("click", function (event) {
+        event.stopPropagation();
         selectedFolderPath = "";
         selectedEntry = { type: "folder", path: "" };
         renderFiles();
       });
-      document.getElementById("files-toggle").addEventListener("click", function () {
-        document.querySelector(".files").classList.toggle("mobile-open");
+      document.getElementById("files-toggle").addEventListener("click", function (event) {
+        event.stopPropagation();
+        const filesPanel = document.querySelector(".files");
+        const isOpen = filesPanel.classList.toggle("mobile-open");
+        event.currentTarget.classList.toggle("active", isOpen);
+        event.currentTarget.setAttribute("aria-expanded", String(isOpen));
       });
       document.addEventListener("click", function (event) {
         const filesPanel = document.querySelector(".files");
         if (window.innerWidth <= 760 && filesPanel.classList.contains("mobile-open") &&
-            !filesPanel.contains(event.target) && event.target.id !== "files-toggle") {
+            !event.composedPath().includes(filesPanel) && event.target.id !== "files-toggle") {
           filesPanel.classList.remove("mobile-open");
+          document.getElementById("files-toggle").classList.remove("active");
+          document.getElementById("files-toggle").setAttribute("aria-expanded", "false");
         }
       });
       document.getElementById("settings-open").addEventListener("click", openSettings);
