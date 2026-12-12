@@ -183,7 +183,7 @@
       <div class="brand"><span class="brand-mark">✳</span> VIBE STUDIO</div>
       <button class="project-name" id="rename-project" title="Перейменувати проєкт">Без назви <span aria-hidden="true">⌄</span></button>
       <div class="top-spacer"></div>
-      <span class="version-badge" title="Версія застосунку">v1.6.2</span>
+      <span class="version-badge" title="Версія застосунку">v1.7.0</span>
       <div class="model-chip" title="Модель і денне використання безкоштовних токенів"><span class="model-dot"></span><span id="model-label">Gemini 4 Hydrogen</span><span id="top-token-usage">0% сьогодні</span></div>
       <button class="plain-button" id="preview-toggle">▶ <span>Прев’ю</span></button>
       <button class="icon-button" id="settings-open" aria-label="Налаштування моделі" title="Налаштування">⚙</button>
@@ -272,6 +272,7 @@
         <input id="token-limit-input" type="number" min="1" step="1000" value="1000000">
       </label>
       <div class="dialog-note">Лічильник спочатку читає usageMetadata Gemini. Якщо API його не повертає, застосунок показує локальну оцінку за кількістю символів запиту й відповіді. Офіційного поточного балансу Gemini нетипово запитати з браузера.</div>
+      <div class="dialog-note">Ключ можна зберегти в файлі проєкту: `.gemini-key`, `gemini-api-key.txt` або `.env` із рядком `GEMINI_API_KEY=...`. Програма завантажить його при відкритті папки.</div>
       <div class="dialog-note">Запити надсилаються безпосередньо до Gemini API. Не використовуй ключ із широкими правами в публічно розгорнутому застосунку.</div>
       <div class="dialog-actions"><button class="plain-button" id="settings-cancel" type="button">Скасувати</button><button class="plain-button primary" id="settings-save" type="button">Готово</button></div>
     </div>
@@ -288,6 +289,8 @@
         "script.js": "// Логіка проєкту\n"
       };
       const storeKey = "vibe-studio-project-v1";
+      const settingsStoreKey = "vibe-studio-settings-v1";
+      const directoryDbName = "vibe-studio-directory-v1";
       const editableExtensions = new Set([".html", ".htm", ".css", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".json", ".md", ".txt", ".py", ".java", ".kt", ".cs", ".csproj", ".sln", ".xml", ".yaml", ".yml", ".toml", ".properties", ".sh", ".sql", ".php", ".go", ".rs", ".rb", ".c", ".h", ".cpp", ".hpp", ".vue", ".svelte", ".dart", ".swift", ".gradle", ".gitignore", ".env"]);
       const skippedDirectories = new Set([".git", "node_modules"]);
       let project = loadProject();
@@ -333,6 +336,12 @@
         }
         const savedChat = JSON.parse(localStorage.getItem(chatStoreKey));
         chatHistory = Array.isArray(savedChat) ? savedChat.slice(-40) : [];
+        const savedSettings = JSON.parse(localStorage.getItem(settingsStoreKey));
+        if (savedSettings) {
+          apiKey = String(savedSettings.apiKey || "");
+          modelName = String(savedSettings.modelName || modelName);
+          tokenLimit = Number(savedSettings.tokenLimit) > 0 ? Number(savedSettings.tokenLimit) : tokenLimit;
+        }
       } catch (error) {
         console.warn("Не вдалося завантажити історію чату.", error);
       }
@@ -381,10 +390,70 @@
         }
       }
 
+      function openDirectoryDatabase() {
+        return new Promise(function (resolve, reject) {
+          const request = indexedDB.open(directoryDbName, 1);
+          request.onupgradeneeded = function () {
+            request.result.createObjectStore("directory");
+          };
+          request.onsuccess = function () { resolve(request.result); };
+          request.onerror = function () { reject(request.error); };
+        });
+      }
+
+      async function saveDirectoryHandle(handle) {
+        const db = await openDirectoryDatabase();
+        await new Promise(function (resolve, reject) {
+          const transaction = db.transaction("directory", "readwrite");
+          transaction.objectStore("directory").put(handle, "lastProject");
+          transaction.oncomplete = function () { resolve(); };
+          transaction.onerror = function () { reject(transaction.error); };
+        });
+        db.close();
+      }
+
+      async function loadDirectoryHandle() {
+        const db = await openDirectoryDatabase();
+        const handle = await new Promise(function (resolve, reject) {
+          const request = db.transaction("directory", "readonly").objectStore("directory").get("lastProject");
+          request.onsuccess = function () { resolve(request.result || null); };
+          request.onerror = function () { reject(request.error); };
+        });
+        db.close();
+        return handle;
+      }
+
+      function saveSettings() {
+        try {
+          localStorage.setItem(settingsStoreKey, JSON.stringify({
+            apiKey: apiKey,
+            modelName: modelName,
+            tokenLimit: tokenLimit
+          }));
+        } catch (error) {
+          console.error("Не вдалося зберегти налаштування.", error);
+        }
+      }
+
+      function readApiKeyFromProject(files) {
+        const candidates = [".gemini-key", "gemini-api-key.txt", ".env"];
+        for (const name of candidates) {
+          if (!Object.prototype.hasOwnProperty.call(files, name)) continue;
+          const text = files[name].trim();
+          if (name === ".env") {
+            const match = text.match(/^(?:GEMINI_API_KEY|GOOGLE_API_KEY)\s*=\s*(.+)$/mi);
+            if (match) return match[1].trim().replace(/^["']|["']$/g, "");
+          } else if (/^AIza[A-Za-z0-9_-]{20,}$/.test(text)) {
+            return text;
+          }
+        }
+        return "";
+      }
+
       function isEditableFile(path) {
         const name = path.split("/").pop().toLowerCase();
         const dot = name.lastIndexOf(".");
-        if (["dockerfile", "makefile", "procfile", "license"].includes(name)) return true;
+        if (["dockerfile", "makefile", "procfile", "license", ".gemini-key", ".env"].includes(name)) return true;
         return dot >= 0 && editableExtensions.has(name.slice(dot));
       }
 
@@ -590,7 +659,45 @@
         updateRootLabel();
         renderFiles();
         updateLines();
+        restoreLastProjectFolder();
         saveProject();
+      }
+
+      async function restoreLastProjectFolder() {
+        if (typeof indexedDB === "undefined") return;
+        let handle = null;
+        try {
+          handle = await loadDirectoryHandle();
+        } catch (error) {
+          console.warn("Не вдалося прочитати останню папку.", error);
+          return;
+        }
+        if (!handle) return;
+        try {
+          let permission = await handle.queryPermission({ mode: "readwrite" });
+          if (permission !== "granted") permission = await handle.requestPermission({ mode: "readwrite" });
+          if (permission !== "granted") return;
+          const files = {};
+          const handles = new Map();
+          const fileList = [];
+          const folders = [];
+          await readDirectory(handle, "", files, handles, fileList, folders);
+          directoryHandle = handle;
+          folderImported = false;
+          fileHandles = handles;
+          collapsedFolders.clear();
+          project = { name: handle.name, rootName: handle.name, files: files, fileList: fileList, folders: folders, source: "filesystem" };
+          const projectApiKey = readApiKeyFromProject(files);
+          if (projectApiKey) {
+            apiKey = projectApiKey;
+            saveSettings();
+          }
+          displayProjectFiles();
+          document.getElementById("file-foot").textContent = "Автозбереження до «" + handle.name + "». Пропущено .git і node_modules.";
+          showToast("Відкрито останню папку проєкту «" + handle.name + "».");
+        } catch (error) {
+          console.warn("Не вдалося відновити останню папку.", error);
+        }
       }
 
       async function openProjectFolder() {
@@ -670,6 +777,15 @@
           fileHandles = handles;
           collapsedFolders.clear();
           project = { name: handle.name, rootName: handle.name, files: files, fileList: fileList, folders: folders, source: "filesystem" };
+          const projectApiKey = readApiKeyFromProject(files);
+          if (projectApiKey) {
+            apiKey = projectApiKey;
+            saveSettings();
+            showToast("API-ключ завантажено з файла проєкту.");
+          }
+          saveDirectoryHandle(handle).catch(function (error) {
+            console.warn("Не вдалося запам'ятати папку проєкту.", error);
+          });
           displayProjectFiles();
           document.getElementById("file-foot").textContent = "Автозбереження до «" + handle.name + "». Пропущено .git і node_modules.";
           if (!handles.has(activeFile)) queueDiskSave(activeFile, editor.value);
@@ -733,6 +849,12 @@
         fileHandles = new Map();
         collapsedFolders.clear();
         project = { name: rootName, rootName: rootName, files: files, fileList: fileList, folders: Array.from(folders), source: "import" };
+        const projectApiKey = readApiKeyFromProject(files);
+        if (projectApiKey) {
+          apiKey = projectApiKey;
+          saveSettings();
+          showToast("API-ключ завантажено з файла проєкту.");
+        }
         displayProjectFiles();
         document.getElementById("file-foot").textContent = "Імпортована копія. Браузер не може записати її назад — використовуй ↓ для завантаження зміненого файла.";
         event.target.value = "";
@@ -1335,9 +1457,10 @@
         tokenLimit = Math.max(1, Number(document.getElementById("token-limit-input").value) || 1000000);
         if (!modelName) { showToast("Вкажи назву моделі."); return; }
         document.getElementById("model-label").textContent = modelName.replace(/^gemini-/i, "Gemini ").replace(/-/g, " ");
+        saveSettings();
         updateTokenUsage();
         dialog.classList.remove("open");
-        showToast(apiKey ? "Налаштування моделі збережено до закриття вкладки." : "Ключ видалено з налаштувань.");
+        showToast(apiKey ? "Налаштування моделі збережено між сесіями." : "Ключ видалено з налаштувань.");
       });
       dialog.addEventListener("click", function (event) { if (event.target === dialog) dialog.classList.remove("open"); });
       document.getElementById("preview-toggle").addEventListener("click", function () {
