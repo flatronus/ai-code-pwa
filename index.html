@@ -37,7 +37,6 @@
     .model-chip { display: flex; align-items: center; gap: 8px; padding: 7px 11px; border: 1px solid #393144; border-radius: 8px; background: #201d29; color: #e7d8ff; font-size: 12px; }
     .model-dot { width: 7px; height: 7px; border-radius: 99px; background: var(--purple); box-shadow: 0 0 9px var(--purple); }
     #model-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    #top-token-usage { flex: none; padding-left: 7px; border-left: 1px solid #4b3d5c; color: #c7b6df; font-size: 10px; font-weight: 650; white-space: nowrap; }
     .version-badge { flex: none; padding: 3px 6px; border: 1px solid #454650; border-radius: 5px; color: #b6b5c1; font-size: 9px; font-weight: 600; letter-spacing: .02em; }
     .icon-button, .plain-button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: #c4c3ce; cursor: pointer; }
     .icon-button { width: 36px; height: 36px; font-size: 17px; }
@@ -124,12 +123,6 @@
     .attachment-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .attachment-chip button { width: 16px; height: 16px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #9a9baa; cursor: pointer; }
     .attach-button { width: 31px; height: 31px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: #b8b8c4; cursor: pointer; }
-    .usage-panel { margin: 0 12px 8px; color: #858693; font-size: 9px; }
-    .usage-line { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 5px; }
-    .usage-track { height: 4px; overflow: hidden; border-radius: 999px; background: #2a2b33; }
-    .usage-fill { height: 100%; width: 0; border-radius: 999px; background: var(--lime); transition: width .25s ease; }
-    .usage-fill.warning { background: #ffd166; }
-    .usage-fill.danger { background: #ff7b83; }
     .send-button { display: grid; place-items: center; width: 31px; height: 31px; border: 0; border-radius: 8px; background: var(--lime); color: #171910; font-size: 16px; font-weight: 800; cursor: pointer; }
     .send-button:disabled { opacity: .45; cursor: wait; }
     .hint { margin: 8px 2px 0; color: #747581; text-align: center; font-size: 9px; }
@@ -183,8 +176,8 @@
       <div class="brand"><span class="brand-mark">✳</span> VIBE STUDIO</div>
       <button class="project-name" id="rename-project" title="Перейменувати проєкт">Без назви <span aria-hidden="true">⌄</span></button>
       <div class="top-spacer"></div>
-      <span class="version-badge" title="Версія застосунку">v1.7.1</span>
-      <div class="model-chip" title="Модель і денне використання безкоштовних токенів"><span class="model-dot"></span><span id="model-label">Gemini 4 Hydrogen</span><span id="top-token-usage">0% сьогодні</span></div>
+      <span class="version-badge" title="Версія застосунку">v1.7.2</span>
+      <div class="model-chip" title="Модель можна змінити в налаштуваннях"><span class="model-dot"></span><span id="model-label">Gemini 4 Hydrogen</span></div>
       <button class="plain-button" id="preview-toggle">▶ <span>Прев’ю</span></button>
       <button class="icon-button" id="settings-open" aria-label="Налаштування моделі" title="Налаштування">⚙</button>
     </header>
@@ -249,10 +242,6 @@
               </div>
             </div>
           </div>
-          <div class="usage-panel" id="usage-panel">
-            <div class="usage-line"><span>Денні безкоштовні токени</span><span id="usage-label">0 / 1 000 000 сьогодні (0%)</span></div>
-            <div class="usage-track"><div class="usage-fill" id="usage-fill"></div></div>
-          </div>
           <div class="hint">Enter — надіслати · Shift + Enter — новий рядок</div>
         </form>
       </aside>
@@ -261,17 +250,13 @@
   <div class="overlay" id="settings-dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
     <div class="dialog">
       <h2 id="dialog-title">Підключення моделі</h2>
-      <p>Вкажи API-ключ Gemini, щоб асистент міг генерувати й редагувати код. Ключ діє лише до закриття цієї вкладки.</p>
+      <p>Вкажи API-ключ Gemini, щоб асистент міг генерувати й редагувати код. Ключ зберігатиметься між сесіями браузера.</p>
       <label class="field">Назва моделі
         <input id="model-input" value="gemini-4-hydrogen" autocomplete="off">
       </label>
       <label class="field">Gemini API key
         <input id="api-key-input" type="password" placeholder="Встав API-ключ" autocomplete="off">
       </label>
-      <label class="field">Денний ліміт безкоштовних токенів
-        <input id="token-limit-input" type="number" min="1" step="1000" value="1000000">
-      </label>
-      <div class="dialog-note">Лічильник спочатку читає usageMetadata Gemini. Якщо API його не повертає, застосунок показує локальну оцінку за кількістю символів запиту й відповіді. Офіційного поточного балансу Gemini нетипово запитати з браузера.</div>
       <div class="dialog-note">Ключ можна зберегти в файлі проєкту: `.gemini-key`, `gemini-api-key.txt` або `.env` із рядком `GEMINI_API_KEY=...`. Програма завантажить його при відкритті папки.</div>
       <div class="dialog-note">Запити надсилаються безпосередньо до Gemini API. Не використовуй ключ із широкими правами в публічно розгорнутому застосунку.</div>
       <div class="dialog-actions"><button class="plain-button" id="settings-cancel" type="button">Скасувати</button><button class="plain-button primary" id="settings-save" type="button">Готово</button></div>
@@ -297,14 +282,8 @@
       let activeFile = "index.html";
       let apiKey = "";
       let modelName = "gemini-4-hydrogen";
-      let tokenLimit = 1000000;
-      let usedTokens = 0;
-      let dailyUsedTokens = 0;
-      let usageDate = "";
-      let usageIsEstimated = false;
       let chatAttachments = [];
       const chatStoreKey = "vibe-studio-chat-v1";
-      const usageStoreKey = "vibe-studio-token-usage-v1";
       let chatHistory = [];
       let installPrompt = null;
       let directoryHandle = null;
@@ -326,25 +305,18 @@
       const dialog = document.getElementById("settings-dialog");
 
       try {
-        const savedUsage = JSON.parse(localStorage.getItem(usageStoreKey));
-        if (savedUsage) {
-          usedTokens = Number(savedUsage.usedTokens) || 0;
-          tokenLimit = Number(savedUsage.tokenLimit) > 0 ? Number(savedUsage.tokenLimit) : 1000000;
-          dailyUsedTokens = Number(savedUsage.dailyUsedTokens) || 0;
-          usageDate = String(savedUsage.usageDate || "");
-          usageIsEstimated = Boolean(savedUsage.usageIsEstimated);
-        }
         const savedChat = JSON.parse(localStorage.getItem(chatStoreKey));
         chatHistory = Array.isArray(savedChat) ? savedChat.slice(-40) : [];
         const savedSettings = JSON.parse(localStorage.getItem(settingsStoreKey));
         if (savedSettings) {
           apiKey = String(savedSettings.apiKey || "");
           modelName = String(savedSettings.modelName || modelName);
-          tokenLimit = Number(savedSettings.tokenLimit) > 0 ? Number(savedSettings.tokenLimit) : tokenLimit;
         }
       } catch (error) {
         console.warn("Не вдалося завантажити історію чату.", error);
       }
+      document.getElementById("model-label").textContent =
+        modelName.replace(/^gemini-/i, "Gemini ").replace(/-/g, " ");
 
       function loadProject() {
         try {
@@ -427,8 +399,7 @@
         try {
           localStorage.setItem(settingsStoreKey, JSON.stringify({
             apiKey: apiKey,
-            modelName: modelName,
-            tokenLimit: tokenLimit
+            modelName: modelName
           }));
         } catch (error) {
           console.error("Не вдалося зберегти налаштування.", error);
@@ -443,8 +414,33 @@
           if (name === ".env") {
             const match = text.match(/^(?:GEMINI_API_KEY|GOOGLE_API_KEY)\s*=\s*(.+)$/mi);
             if (match) return match[1].trim().replace(/^["']|["']$/g, "");
-          } else if (/^AIza[A-Za-z0-9_-]{20,}$/.test(text)) {
-            return text;
+          } else {
+            const key = text.split(/\r?\n/).map(function (line) {
+              return line.replace(/^\s*(?:GEMINI_API_KEY|GOOGLE_API_KEY)\s*=\s*/, "").trim();
+            }).find(function (line) {
+              return line && !line.startsWith("#") && !/\s/.test(line);
+            });
+            if (key) return key.replace(/^["']|["']$/g, "");
+          }
+        }
+        return "";
+      }
+
+      async function readApiKeyFromDirectory(handle) {
+        if (!handle) return "";
+        const candidates = [".gemini-key", "gemini-api-key.txt", ".env"];
+        for (const name of candidates) {
+          try {
+            const fileHandle = await handle.getFileHandle(name);
+            const file = await fileHandle.getFile();
+            const text = await file.text();
+            const files = { [name]: text };
+            const key = readApiKeyFromProject(files);
+            if (key) return key;
+          } catch (error) {
+            if (error.name !== "NotFoundError") {
+              console.warn("Не вдалося прочитати " + name + ".", error);
+            }
           }
         }
         return "";
@@ -687,14 +683,13 @@
           fileHandles = handles;
           collapsedFolders.clear();
           project = { name: handle.name, rootName: handle.name, files: files, fileList: fileList, folders: folders, source: "filesystem" };
-          const projectApiKey = readApiKeyFromProject(files);
+          const projectApiKey = await readApiKeyFromDirectory(handle) || readApiKeyFromProject(files);
           if (projectApiKey) {
             apiKey = projectApiKey;
             saveSettings();
           }
           displayProjectFiles();
           document.getElementById("file-foot").textContent = "Автозбереження до «" + handle.name + "». Пропущено .git і node_modules.";
-          showToast("Відкрито останню папку проєкту «" + handle.name + "».");
         } catch (error) {
           console.warn("Не вдалося відновити останню папку.", error);
         }
@@ -777,7 +772,7 @@
           fileHandles = handles;
           collapsedFolders.clear();
           project = { name: handle.name, rootName: handle.name, files: files, fileList: fileList, folders: folders, source: "filesystem" };
-          const projectApiKey = readApiKeyFromProject(files);
+          const projectApiKey = await readApiKeyFromDirectory(handle) || readApiKeyFromProject(files);
           if (projectApiKey) {
             apiKey = projectApiKey;
             saveSettings();
@@ -1065,40 +1060,6 @@
         }
       }
 
-      function updateTokenUsage() {
-        const today = new Date();
-        const todayKey = today.getFullYear() + "-" + String(today.getMonth() + 1).padStart(2, "0") + "-" + String(today.getDate()).padStart(2, "0");
-        if (usageDate !== todayKey) {
-          usageDate = todayKey;
-          dailyUsedTokens = 0;
-        }
-        const percent = tokenLimit > 0 ? Math.min(100, (dailyUsedTokens / tokenLimit) * 100) : 0;
-        const formatter = new Intl.NumberFormat("uk-UA");
-        document.getElementById("usage-label").textContent =
-          formatter.format(dailyUsedTokens) + " / " + formatter.format(tokenLimit) +
-          " сьогодні (" + percent.toFixed(1).replace(".0", "") + "%" +
-          (usageIsEstimated ? ", оцінка" : "") + ")";
-        document.getElementById("top-token-usage").textContent =
-          percent.toFixed(1).replace(".0", "") + "% сьогодні";
-        document.getElementById("top-token-usage").title =
-          formatter.format(dailyUsedTokens) + " із " + formatter.format(tokenLimit) +
-          " денних безкоштовних токенів (" + (usageIsEstimated ? "локальна оцінка" : "дані Gemini") + ")";
-        const fill = document.getElementById("usage-fill");
-        fill.style.width = percent + "%";
-        fill.className = "usage-fill" + (percent >= 90 ? " danger" : percent >= 70 ? " warning" : "");
-        try {
-          localStorage.setItem(usageStoreKey, JSON.stringify({
-            usedTokens: usedTokens,
-            dailyUsedTokens: dailyUsedTokens,
-            usageDate: usageDate,
-            usageIsEstimated: usageIsEstimated,
-            tokenLimit: tokenLimit
-          }));
-        } catch (error) {
-          console.warn("Не вдалося зберегти лічильник токенів.", error);
-        }
-      }
-
       function addMessage(text, type, persist) {
         const item = document.createElement("div");
         item.className = "message " + type;
@@ -1127,7 +1088,6 @@
       function openSettings() {
         document.getElementById("model-input").value = modelName;
         document.getElementById("api-key-input").value = apiKey;
-        document.getElementById("token-limit-input").value = String(tokenLimit);
         dialog.classList.add("open");
         document.getElementById("model-input").focus();
       }
@@ -1338,23 +1298,6 @@
           const answer = (result.candidates && result.candidates[0] && result.candidates[0].content && result.candidates[0].content.parts || [])
             .map(function (part) { return part.text || ""; }).join("\n").trim();
           if (!answer) throw new Error("Модель повернула порожню відповідь.");
-          const usage = result.usageMetadata || {};
-          const responseTokens = Number(usage.totalTokenCount) ||
-            (Number(usage.promptTokenCount) || 0) + (Number(usage.candidatesTokenCount) || 0) + (Number(usage.thoughtsTokenCount) || 0);
-          const estimatedTokens = Math.ceil((requestText.length + answer.length) / 4);
-          const countedTokens = responseTokens || estimatedTokens;
-          if (countedTokens) {
-            usedTokens += countedTokens;
-            usageIsEstimated = !responseTokens;
-            const today = new Date();
-            const todayKey = today.getFullYear() + "-" + String(today.getMonth() + 1).padStart(2, "0") + "-" + String(today.getDate()).padStart(2, "0");
-            if (usageDate !== todayKey) {
-              usageDate = todayKey;
-              dailyUsedTokens = 0;
-            }
-            dailyUsedTokens += countedTokens;
-            updateTokenUsage();
-          }
           loading.classList.remove("thinking");
           loading.textContent = answer;
           chatHistory.push({ text: answer, role: "assistant" });
@@ -1385,7 +1328,6 @@
         chatHistory.forEach(function (entry) {
           addMessage(entry.text, entry.role === "user" ? "user" : "assistant", false);
         });
-        updateTokenUsage();
         renderAttachments();
 
       activeFile = selectProjectFile(project.files);
@@ -1482,11 +1424,9 @@
       document.getElementById("settings-save").addEventListener("click", function () {
         modelName = document.getElementById("model-input").value.trim();
         apiKey = document.getElementById("api-key-input").value.trim();
-        tokenLimit = Math.max(1, Number(document.getElementById("token-limit-input").value) || 1000000);
         if (!modelName) { showToast("Вкажи назву моделі."); return; }
         document.getElementById("model-label").textContent = modelName.replace(/^gemini-/i, "Gemini ").replace(/-/g, " ");
         saveSettings();
-        updateTokenUsage();
         dialog.classList.remove("open");
         showToast(apiKey ? "Налаштування моделі збережено між сесіями." : "Ключ видалено з налаштувань.");
       });
