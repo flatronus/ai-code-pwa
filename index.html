@@ -183,7 +183,7 @@
       <div class="brand"><span class="brand-mark">✳</span> VIBE STUDIO</div>
       <button class="project-name" id="rename-project" title="Перейменувати проєкт">Без назви <span aria-hidden="true">⌄</span></button>
       <div class="top-spacer"></div>
-      <span class="version-badge" title="Версія застосунку">v1.7.0</span>
+      <span class="version-badge" title="Версія застосунку">v1.7.1</span>
       <div class="model-chip" title="Модель і денне використання безкоштовних токенів"><span class="model-dot"></span><span id="model-label">Gemini 4 Hydrogen</span><span id="top-token-usage">0% сьогодні</span></div>
       <button class="plain-button" id="preview-toggle">▶ <span>Прев’ю</span></button>
       <button class="icon-button" id="settings-open" aria-label="Налаштування моделі" title="Налаштування">⚙</button>
@@ -1022,6 +1022,7 @@
           try {
             if (change.action === "delete") {
               await removeEntryFromDisk(path, "file");
+              fileHandles.delete(path);
             } else {
               const written = await writeFileTracked(path, change.proposed, true);
               if (!written) failures += 1;
@@ -1249,7 +1250,7 @@
       }
 
       function parseFileOperations(answer) {
-        const jsonMatches = Array.from(answer.matchAll(/```json\s*\n([\s\S]*?)```/gi));
+        const jsonMatches = Array.from(answer.matchAll(/```(?:json)?\s*\n([\s\S]*?)```/gi));
         for (const match of jsonMatches) {
           try {
             const parsed = JSON.parse(match[1]);
@@ -1257,6 +1258,29 @@
             if (Array.isArray(parsed.operations)) return parsed.operations;
           } catch (error) {
             continue;
+          }
+        }
+        const patchMatches = Array.from(answer.matchAll(/\*\*\* (Add|Update|Delete) File:\s*(.+?)\r?\n([\s\S]*?)(?=\r?\n\*\*\* (?:Add|Update|Delete) File:|$)/gi));
+        if (patchMatches.length) {
+          return patchMatches.map(function (match) {
+            const actionName = match[1].toLowerCase();
+            if (actionName === "delete") return { action: "delete", path: match[2].trim() };
+            const content = match[3].replace(/^\+\s?/gm, "").replace(/\*\*\* End of File\s*$/, "").trimEnd();
+            return { action: actionName === "add" ? "create" : "update", path: match[2].trim(), content: content };
+          });
+        }
+        const fencedCodeMatches = Array.from(answer.matchAll(/```([\w.+-]*)\r?\n([\s\S]*?)```/gi));
+        if (fencedCodeMatches.length === 1) {
+          const before = answer.slice(0, answer.indexOf(fencedCodeMatches[0][0]));
+          const pathMatch = before.match(/(?:файл(?:ом)?|file)\s*[«"']?([^,\n`]+\.[\w]+)/i);
+          const language = fencedCodeMatches[0][1].toLower();
+          const inferredPath = pathMatch ? pathMatch[1].trim() : (
+            language === "html" ? "index.html" : language === "css" ? "style.css" :
+            language === "javascript" || language === "js" ? "script.js" : ""
+          );
+          if (inferredPath) {
+            return [{ action: Object.prototype.hasOwnProperty.call(project.files, inferredPath) ? "update" : "create",
+              path: inferredPath, content: fencedCodeMatches[0][2].replace(/\n$/, "") }];
           }
         }
         return null;
@@ -1285,8 +1309,12 @@
         const activeFileContext = targetFile
           ? "Поточний файл: " + targetFile + "\nВміст файлу:\n```" + targetFile.split(".").pop() + "\n" + targetContent + "\n```"
           : "Активного файла нема.";
-        const requestText = activeFileContext + (attachmentText ? "\n\n" + attachmentText : "") + "\n\nЗапит користувача: " + promptText +
-          "\n\nЯкщо користувач просить змінити, видалити або створити файли, спочатку коротко поясни зміни українською. Потім поверни ОДИН fenced code block з міткою json і масивом operations виду: [{\"action\":\"update|create|delete\",\"path\":\"шлях/файл.ext\",\"content\":\"повний новий вміст для update/create\"}]. Не повертай команди оболонки. Для пояснення без змін поверни звичайний текст.";
+        const projectSnapshot = Object.keys(project.files).sort().map(function (path) {
+          return "=== FILE " + path + " ===\n" + project.files[path].slice(0, 100000);
+        }).join("\n\n");
+        const requestText = activeFileContext + "\n\nСтан усіх файлів проєкту:\n" + projectSnapshot +
+          (attachmentText ? "\n\n" + attachmentText : "") + "\n\nЗапит користувача: " + promptText +
+          "\n\nЯкщо користувач просить змінити, видалити або створити файли, спочатку коротко поясни зміни українською. ОБОВ’ЯЗКОВО поверни ОДИН fenced code block з міткою json і об’єктом {\"operations\":[{\"action\":\"update|create|delete\",\"path\":\"шлях/файл.ext\",\"content\":\"повний вміст для update/create\"}]}. Для існуючих файлів action має бути update, для нових create. Не повертай code block для пояснення без змін.";
         const geminiHistory = historySnapshot.map(function (entry) {
           return { role: entry.role === "assistant" ? "model" : "user", parts: [{ text: entry.text }] };
         });
