@@ -102,6 +102,15 @@
     .message.error { border: 1px solid #5b313c; color: #ffb1b8; }
     .message-meta { margin-bottom: 5px; color: #9293a0; font-size: 10px; }
     .thinking { color: #b6a3e9; }
+    .editor-wrap.diff-active { grid-template-columns: 42px minmax(0, 1fr); }
+    .diff-view { display: none; height: 100%; overflow: auto; margin: 0; padding: 18px 18px 24px 0; background: #101116; font: 12px/1.75 "SFMono-Regular", Consolas, monospace; white-space: pre; }
+    .editor-wrap.diff-active #code-editor { display: none; }
+    .editor-wrap.diff-active .diff-view { display: block; }
+    .diff-line { display: block; min-height: 21px; padding: 0 8px; }
+    .diff-line.removed { background: #4a2028; color: #ffb2b8; }
+    .diff-line.added { background: #1f4a2d; color: #baf4c4; }
+    .diff-line.unchanged { color: #777986; }
+    .staged-mark { margin-left: 5px; color: var(--lime); font-size: 9px; }
     .chat-compose { padding: 12px; border-top: 1px solid var(--line); }
     .prompt-box { padding: 9px; border: 1px solid #373843; border-radius: 11px; background: #1c1d24; }
     #prompt { display: block; width: 100%; min-height: 64px; max-height: 150px; resize: vertical; border: 0; outline: 0; background: transparent; color: white; font-size: 12px; line-height: 1.5; }
@@ -173,7 +182,7 @@
       <div class="brand"><span class="brand-mark">✳</span> VIBE STUDIO</div>
       <button class="project-name" id="rename-project" title="Перейменувати проєкт">Без назви <span aria-hidden="true">⌄</span></button>
       <div class="top-spacer"></div>
-      <div class="model-chip" title="Модель можна змінити в налаштуваннях"><span class="model-dot"></span><span id="model-label">Gemini 4 Hydrogen</span><span class="version-badge" title="Версія застосунку">v1.5.0</span></div>
+      <div class="model-chip" title="Модель можна змінити в налаштуваннях"><span class="model-dot"></span><span id="model-label">Gemini 4 Hydrogen</span><span class="version-badge" title="Версія застосунку">v1.6.0</span></div>
       <button class="plain-button" id="preview-toggle">▶ <span>Прев’ю</span></button>
       <button class="icon-button" id="settings-open" aria-label="Налаштування моделі" title="Налаштування">⚙</button>
     </header>
@@ -210,12 +219,13 @@
         <div class="editor-toolbar">
           <div class="tab"><span class="tab-icon">◈</span><span id="active-file-label">—</span></div>
           <div class="toolbar-spacer"></div>
-          <button class="icon-button" id="save-file" title="Зберегти у відкриту папку (Ctrl+S)" aria-label="Зберегти файл" disabled>✓</button>
+          <button class="plain-button" id="save-file" title="Зберегти всі змінені файли у відкриту папку (Ctrl+S)" aria-label="Зберегти всі зміни" disabled>✓ <span>Зберегти</span></button>
           <button class="icon-button" id="download-button" title="Завантажити копію файла" aria-label="Завантажити файл" disabled>↓</button>
         </div>
-        <div class="editor-wrap">
+        <div class="editor-wrap" id="editor-wrap">
           <div class="line-numbers" id="line-numbers" aria-hidden="true">1</div>
           <textarea id="code-editor" aria-label="Редагування коду" placeholder="Відкрий папку та вибери або створи файл" spellcheck="false" autocapitalize="off" autocomplete="off" disabled></textarea>
+          <div class="diff-view" id="diff-view" aria-label="Попередній перегляд змін"></div>
         </div>
         <div class="statusbar"><span id="save-status">● Очікує файл</span><span id="cursor-status">Рядок 1, стовпець 1</span><span id="language-status">—</span><span>UTF-8</span></div>
       </section>
@@ -295,6 +305,7 @@
       const saveTimers = new Map();
       const pendingDiskWrites = new Map();
       const inFlightDiskWrites = new Map();
+      const pendingChanges = new Map();
       const collapsedFolders = new Set();
       let selectedFolderPath = "";
       let selectedEntry = null;
@@ -466,6 +477,12 @@
             button.style.paddingLeft = (6 + depth * 13) + "px";
             button.innerHTML = '<span class="file-symbol">●</span><span class="file-name"></span>';
             button.querySelector(".file-name").textContent = file.name;
+            if (pendingChanges.has(file.path)) {
+              const mark = document.createElement("span");
+              mark.className = "staged-mark";
+              mark.textContent = "●";
+              button.appendChild(mark);
+            }
             button.title = file.path;
             button.setAttribute("aria-pressed", String(Boolean(isSelected)));
             button.addEventListener("click", function (event) {
@@ -503,7 +520,7 @@
       function updateEditorAvailability() {
         const hasFile = Boolean(activeFile);
         editor.disabled = !hasFile;
-        document.getElementById("save-file").disabled = !hasFile;
+        document.getElementById("save-file").disabled = !hasFile && pendingChanges.size === 0;
         document.getElementById("download-button").disabled = !hasFile;
         document.getElementById("active-file-label").textContent = hasFile ? activeFile : "—";
         document.getElementById("context-file").textContent = hasFile ? activeFile : "—";
@@ -514,7 +531,8 @@
         if (!Object.prototype.hasOwnProperty.call(project.files, name)) return;
         if (activeFile && Object.prototype.hasOwnProperty.call(project.files, activeFile)) {
           project.files[activeFile] = editor.value;
-          queueDiskSave(activeFile, editor.value);
+          if (pendingChanges.has(activeFile)) pendingChanges.get(activeFile).proposed = editor.value;
+          else queueDiskSave(activeFile, editor.value);
         }
         activeFile = name;
         selectedFolderPath = name.split("/").slice(0, -1).join("/");
@@ -526,6 +544,7 @@
         updateLines();
         renderFiles();
         saveProject();
+        renderPendingDiff(name);
       }
 
       async function readDirectory(directory, prefix, files, handles, fileList, folders) {
@@ -846,6 +865,55 @@
         }
       }
 
+      async function saveAllPendingChanges() {
+        if (pendingChanges.size === 0) {
+          showToast("Немає незбережених змін.");
+          return;
+        }
+        if (activeFile && Object.prototype.hasOwnProperty.call(project.files, activeFile)) {
+          project.files[activeFile] = editor.value;
+          const activeChange = pendingChanges.get(activeFile);
+          if (activeChange) activeChange.proposed = editor.value;
+        }
+        saveProject();
+        if (!directoryHandle) {
+          showToast(folderImported
+            ? "Зміни збережено в локальній копії; імпортовану папку браузер не може перезаписати."
+            : "Усі проміжні зміни збережено локально.");
+          pendingChanges.clear();
+          document.getElementById("editor-wrap").classList.remove("diff-active");
+          document.getElementById("diff-view").replaceChildren();
+          document.getElementById("save-file").disabled = true;
+          renderFiles();
+          return;
+        }
+        let failures = 0;
+        for (const [path, change] of pendingChanges) {
+          try {
+            if (change.action === "delete") {
+              await removeEntryFromDisk(path, "file");
+            } else {
+              const written = await writeFileTracked(path, change.proposed, true);
+              if (!written) failures += 1;
+            }
+          } catch (error) {
+            failures += 1;
+            console.error("Не вдалося зберегти зміну " + path + ".", error);
+          }
+        }
+        if (failures) {
+          showToast("Зміни збережено частково: " + failures + " файлів потребують повтору.");
+          return;
+        }
+        pendingChanges.clear();
+        saveProject();
+        renderFiles();
+        document.getElementById("editor-wrap").classList.remove("diff-active");
+        document.getElementById("diff-view").replaceChildren();
+        document.getElementById("save-file").disabled = true;
+        showToast("Усі зміни збережено у папці.");
+      }
+
       function updateLines() {
         const count = editor.value.split("\n").length;
         document.getElementById("line-numbers").textContent = Array.from({ length: count }, function (_, i) { return i + 1; }).join("\n");
@@ -938,6 +1006,113 @@
         });
       }
 
+      function escapeDiffText(text) {
+        return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      }
+
+      function renderPendingDiff(path) {
+        const change = pendingChanges.get(path);
+        const wrap = document.getElementById("editor-wrap");
+        const diffView = document.getElementById("diff-view");
+        const saveButton = document.getElementById("save-file");
+        saveButton.disabled = pendingChanges.size === 0;
+        saveButton.title = pendingChanges.size
+          ? "Зберегти " + pendingChanges.size + " змінених файлів"
+          : "Немає змін для збереження";
+        if (!change) {
+          wrap.classList.remove("diff-active");
+          diffView.replaceChildren();
+          return;
+        }
+        wrap.classList.add("diff-active");
+        diffView.replaceChildren();
+        const originalLines = (change.original || "").split("\n");
+        const proposedLines = (change.action === "delete" ? "" : change.proposed || "").split("\n");
+        originalLines.forEach(function (line) {
+          if (!proposedLines.includes(line)) {
+            const row = document.createElement("div");
+            row.className = "diff-line removed";
+            row.innerHTML = "- " + escapeDiffText(line);
+            diffView.appendChild(row);
+          }
+        });
+        proposedLines.forEach(function (line) {
+          if (!originalLines.includes(line)) {
+            const row = document.createElement("div");
+            row.className = "diff-line added";
+            row.innerHTML = "+ " + escapeDiffText(line);
+            diffView.appendChild(row);
+          }
+        });
+        if (!originalLines.length && !proposedLines.length) {
+          const row = document.createElement("div");
+          row.className = "diff-line unchanged";
+          row.textContent = "Немає текстових змін";
+          diffView.appendChild(row);
+        }
+      }
+
+      function normalizeOperationPath(value) {
+        return parseProjectPath(value).path;
+      }
+
+      function stageOperation(operation) {
+        const action = operation.action === "delete" ? "delete" : operation.action === "create" ? "create" : "update";
+        const path = normalizeOperationPath(operation.path);
+        const existingChange = pendingChanges.get(path);
+        const original = existingChange ? existingChange.original : (
+          Object.prototype.hasOwnProperty.call(project.files, path) ? project.files[path] : ""
+        );
+        const proposed = action === "delete" ? "" : String(operation.content || "");
+        pendingChanges.set(path, { action: action, original: original, proposed: proposed });
+
+        if (action === "delete") {
+          delete project.files[path];
+          project.fileList = (project.fileList || []).filter(function (filePath) { return filePath !== path; });
+        } else {
+          project.files[path] = proposed;
+          project.fileList = project.fileList || [];
+          if (!project.fileList.includes(path)) project.fileList.push(path);
+          const parts = path.split("/");
+          project.folders = project.folders || [];
+          for (let index = 1; index < parts.length; index += 1) {
+            const folder = parts.slice(0, index).join("/");
+            if (!project.folders.includes(folder)) project.folders.push(folder);
+          }
+        }
+        saveProject();
+        renderFiles();
+        if (action !== "delete") {
+          activeFile = path;
+          selectedEntry = { type: "file", path: path };
+          selectedFolderPath = path.split("/").slice(0, -1).join("/");
+          editor.value = proposed;
+          updateEditorAvailability();
+          updateLines();
+        } else if (activeFile === path) {
+          activeFile = selectProjectFile(project.files);
+          editor.value = project.files[activeFile] || "";
+          updateEditorAvailability();
+          updateLines();
+        }
+        renderPendingDiff(path);
+        refreshPreview();
+      }
+
+      function parseFileOperations(answer) {
+        const jsonMatches = Array.from(answer.matchAll(/```json\s*\n([\s\S]*?)```/gi));
+        for (const match of jsonMatches) {
+          try {
+            const parsed = JSON.parse(match[1]);
+            if (Array.isArray(parsed)) return parsed;
+            if (Array.isArray(parsed.operations)) return parsed.operations;
+          } catch (error) {
+            continue;
+          }
+        }
+        return null;
+      }
+
       async function sendPrompt(text) {
         const promptText = text.trim();
         if (!promptText) return;
@@ -962,7 +1137,7 @@
           ? "Поточний файл: " + targetFile + "\nВміст файлу:\n```" + targetFile.split(".").pop() + "\n" + targetContent + "\n```"
           : "Активного файла нема.";
         const requestText = activeFileContext + (attachmentText ? "\n\n" + attachmentText : "") + "\n\nЗапит користувача: " + promptText +
-          "\n\nЯкщо користувач просить змінити або створити код, поверни повний вміст оновленого поточного файлу в одному fenced code block. Перед кодом коротко поясни зміни українською. Якщо просять пояснення або пораду, відповідай звичайним текстом без code block.";
+          "\n\nЯкщо користувач просить змінити, видалити або створити файли, спочатку коротко поясни зміни українською. Потім поверни ОДИН fenced code block з міткою json і масивом operations виду: [{\"action\":\"update|create|delete\",\"path\":\"шлях/файл.ext\",\"content\":\"повний новий вміст для update/create\"}]. Не повертай команди оболонки. Для пояснення без змін поверни звичайний текст.";
         const geminiHistory = historySnapshot.map(function (entry) {
           return { role: entry.role === "assistant" ? "model" : "user", parts: [{ text: entry.text }] };
         });
@@ -997,30 +1172,18 @@
           loading.textContent = answer;
           chatHistory.push({ text: answer, role: "assistant" });
           saveChatHistory();
-          const match = answer.match(/```(?:[\w+-]+)?\s*\n([\s\S]*?)```/);
-          if (match) {
-            const apply = document.createElement("button");
-            apply.className = "plain-button";
-            apply.textContent = "Застосувати до " + targetFile;
-            apply.style.marginTop = "9px";
-            apply.addEventListener("click", async function () {
-              if (project !== targetProject || !Object.prototype.hasOwnProperty.call(project.files, targetFile)) {
-                showToast("Проєкт або файл змінився — відповідь не застосовано.");
-                return;
+          const operations = parseFileOperations(answer);
+          if (operations) {
+            for (const operation of operations) {
+              if (!operation || typeof operation.path !== "string") continue;
+              try {
+                stageOperation(operation);
+              } catch (error) {
+                showToast("Не вдалося підготувати зміну «" + operation.path + "»: " + error.message);
               }
-              if (project.files[targetFile] !== targetContent &&
-                  !window.confirm("Файл змінено після запиту. Замінити його відповіддю Gemini?")) return;
-              if (activeFile !== targetFile) switchFile(targetFile);
-              editor.value = match[1].replace(/\n$/, "");
-              project.files[targetFile] = editor.value;
-              updateLines();
-              saveProject();
-              queueDiskSave(targetFile, editor.value);
-              refreshPreview();
-              await saveActiveFile(false);
-            });
-            loading.appendChild(document.createElement("br"));
-            loading.appendChild(apply);
+            }
+            const stagedCount = pendingChanges.size;
+            loading.textContent += "\n\nПідготовлено змін: " + stagedCount + ". Натисни «Зберегти», щоб записати всі файли.";
           }
         } catch (error) {
           loading.classList.remove("assistant", "thinking");
@@ -1051,7 +1214,12 @@
         project.files[activeFile] = editor.value;
         updateLines();
         saveProject();
-        queueDiskSave(activeFile, editor.value);
+        if (pendingChanges.has(activeFile)) {
+          pendingChanges.get(activeFile).proposed = editor.value;
+          renderPendingDiff(activeFile);
+        } else {
+          queueDiskSave(activeFile, editor.value);
+        }
       });
       editor.addEventListener("scroll", function () {
         document.getElementById("line-numbers").scrollTop = editor.scrollTop;
@@ -1150,12 +1318,12 @@
         link.click();
         URL.revokeObjectURL(link.href);
       }
-      document.getElementById("save-file").addEventListener("click", function () { saveActiveFile(true); });
+      document.getElementById("save-file").addEventListener("click", function () { saveAllPendingChanges(); });
       document.getElementById("download-button").addEventListener("click", downloadCurrentFile);
       document.addEventListener("keydown", function (event) {
         if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
           event.preventDefault();
-          saveActiveFile(true);
+          saveAllPendingChanges();
         }
       });
       document.getElementById("add-file").addEventListener("click", async function () {
