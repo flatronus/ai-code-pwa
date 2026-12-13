@@ -78,6 +78,17 @@
     .file-tree { display: grid; flex: 1; align-content: start; gap: 3px; min-height: 0; overflow: auto; }
     .tree-empty { padding: 10px 6px; color: #777986; font-size: 10px; line-height: 1.5; }
     .file-foot { flex: none; margin-top: 12px; color: #666875; font-size: 10px; line-height: 1.5; }
+    .commits-panel { display: none; flex: 1; min-height: 0; overflow: auto; }
+    .commits-panel.open { display: grid; align-content: start; gap: 8px; }
+    .commit-create { width: 100%; margin-bottom: 3px; }
+    .commit-item { display: grid; gap: 7px; padding: 10px; border: 1px solid #30313b; border-radius: 9px; background: #1a1b22; }
+    .commit-item.selected { border-color: #65724a; background: #202319; }
+    .commit-title { display: flex; justify-content: space-between; gap: 8px; color: #ecebf2; font-size: 11px; font-weight: 700; }
+    .commit-title small { color: #898b99; font-size: 9px; font-weight: 400; }
+    .commit-description { color: #aaaab6; font-size: 10px; line-height: 1.45; overflow-wrap: anywhere; }
+    .commit-meta { color: #777986; font-size: 9px; }
+    .commit-restore { width: 100%; min-height: 30px; }
+    .files.commits-mode .file-tree, .files.commits-mode .root-folder { display: none; }
     .editor-area { display: grid; grid-template-rows: 42px minmax(0, 1fr) 32px; min-width: 0; min-height: 0; background: #101116; }
     .editor-toolbar { display: flex; align-items: center; gap: 8px; padding: 0 14px; border-bottom: 1px solid var(--line); background: #14151b; }
     .tab { display: flex; align-items: center; gap: 8px; height: 100%; padding: 0 12px; border-bottom: 2px solid var(--lime); color: #e5e4ec; font-size: 12px; }
@@ -176,7 +187,7 @@
       <div class="brand"><span class="brand-mark">✳</span> VIBE STUDIO</div>
       <button class="project-name" id="rename-project" title="Перейменувати проєкт">Без назви <span aria-hidden="true">⌄</span></button>
       <div class="top-spacer"></div>
-      <span class="version-badge" title="Версія застосунку">v1.7.2</span>
+      <span class="version-badge" title="Версія застосунку">v1.8.1</span>
       <div class="model-chip" title="Модель можна змінити в налаштуваннях"><span class="model-dot"></span><span id="model-label">Gemini 4 Hydrogen</span></div>
       <button class="plain-button" id="preview-toggle">▶ <span>Прев’ю</span></button>
       <button class="icon-button" id="settings-open" aria-label="Налаштування моделі" title="Налаштування">⚙</button>
@@ -185,12 +196,13 @@
       <nav class="rail" aria-label="Навігація">
         <button class="rail-button active" title="Редактор" aria-label="Редактор">⌘</button>
         <button class="rail-button" id="files-toggle" title="Провідник файлів" aria-label="Провідник файлів" aria-controls="file-tree" aria-expanded="false">▤</button>
+        <button class="rail-button" id="commits-toggle" title="Коміти версій коду" aria-label="Коміти версій коду">↺</button>
         <button class="rail-button" title="Історія чату" aria-label="Історія чату">◷</button>
         <button class="rail-button rail-bottom" id="install-button" title="Встановити застосунок" aria-label="Встановити застосунок">⇩</button>
       </nav>
       <aside class="files">
         <div class="section-label">
-          <span>ПРОВІДНИК</span>
+          <span id="section-title">ПРОВІДНИК</span>
           <div class="explorer-actions">
             <button class="explorer-button" id="add-file" type="button" title="Новий файл" aria-label="Створити файл">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-9.5Z"/><path d="M13 3v7h7M12 13v6m-3-3h6"/></svg>
@@ -208,6 +220,7 @@
         </div>
         <button class="root-folder" id="root-folder-select" type="button" title="Вибрати кореневу папку"><span>▾</span><span id="root-folder-name">Папку не відкрито</span></button>
         <div class="file-tree" id="file-tree"></div>
+        <div class="commits-panel" id="commits-panel"></div>
         <div class="file-foot" id="file-foot">Відкрий папку, щоб редагувати й зберігати файли проєкту.</div>
       </aside>
       <section class="editor-area" id="editor-area" aria-label="Редактор коду">
@@ -275,9 +288,10 @@
       };
       const storeKey = "vibe-studio-project-v1";
       const settingsStoreKey = "vibe-studio-settings-v1";
+      const commitsStoreKey = "vibe-studio-commits-v1";
       const directoryDbName = "vibe-studio-directory-v1";
       const editableExtensions = new Set([".html", ".htm", ".css", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".json", ".md", ".txt", ".py", ".java", ".kt", ".cs", ".csproj", ".sln", ".xml", ".yaml", ".yml", ".toml", ".properties", ".sh", ".sql", ".php", ".go", ".rs", ".rb", ".c", ".h", ".cpp", ".hpp", ".vue", ".svelte", ".dart", ".swift", ".gradle", ".gitignore", ".env"]);
-      const skippedDirectories = new Set([".git", "node_modules"]);
+      const skippedDirectories = new Set([".git", "node_modules", "commits"]);
       let project = loadProject();
       let activeFile = "index.html";
       let apiKey = "";
@@ -296,6 +310,9 @@
       const collapsedFolders = new Set();
       let selectedFolderPath = "";
       let selectedEntry = null;
+      let commits = [];
+      let selectedCommitId = "";
+      let commitViewOpen = false;
       const editor = document.getElementById("code-editor");
       const fileTree = document.getElementById("file-tree");
       const chat = document.getElementById("chat");
@@ -404,6 +421,252 @@
         } catch (error) {
           console.error("Не вдалося зберегти налаштування.", error);
         }
+      }
+
+      function loadLocalCommits() {
+        try {
+          const saved = JSON.parse(localStorage.getItem(commitsStoreKey));
+          commits = Array.isArray(saved) ? saved : [];
+        } catch (error) {
+          console.warn("Не вдалося завантажити локальні коміти.", error);
+          commits = [];
+        }
+      }
+
+      async function readTextHandle(handle) {
+        const file = await handle.getFile();
+        return file.text();
+      }
+
+      async function writeJsonFile(directory, name, value) {
+        const handle = await directory.getFileHandle(name, { create: true });
+        const writable = await handle.createWritable();
+        await writable.write(JSON.stringify(value, null, 2));
+        await writable.close();
+      }
+
+      async function loadCommitsForProject() {
+        if (!directoryHandle) {
+          loadLocalCommits();
+          renderCommits();
+          return;
+        }
+        try {
+          const permission = await directoryHandle.queryPermission({ mode: "readwrite" });
+          if (permission !== "granted") {
+            loadLocalCommits();
+            renderCommits();
+            return;
+          }
+          const commitsHandle = await directoryHandle.getDirectoryHandle("commits").catch(function () { return null; });
+          if (!commitsHandle) {
+            loadLocalCommits();
+            renderCommits();
+            return;
+          }
+          let manifest = null;
+          try {
+            const manifestHandle = await commitsHandle.getFileHandle("commits.json");
+            manifest = JSON.parse(await readTextHandle(manifestHandle));
+          } catch (error) {
+            if (error.name !== "NotFoundError") console.warn("Не вдалося прочитати коміти.", error);
+          }
+          commits = Array.isArray(manifest) ? manifest : [];
+          renderCommits();
+        } catch (error) {
+          console.warn("Не вдалося завантажити коміти проєкту.", error);
+          loadLocalCommits();
+          renderCommits();
+        }
+      }
+
+      function snapshotProject(description) {
+        if (activeFile && Object.prototype.hasOwnProperty.call(project.files, activeFile)) {
+          project.files[activeFile] = editor.value;
+        }
+        return {
+          id: String(Date.now()),
+          version: commits.length + 1,
+          createdAt: new Date().toISOString(),
+          description: description || "Збережена версія коду",
+          fileCount: Object.keys(project.files).length,
+          folderCount: (project.folders || []).length,
+          files: Object.assign({}, project.files),
+          fileList: (project.fileList || Object.keys(project.files)).slice(),
+          folders: (project.folders || []).slice()
+        };
+      }
+
+      async function createCommit() {
+        const description = window.prompt("Опис коміта:", "Збережена версія коду");
+        if (description === null) return;
+        saveProject();
+        const snapshot = snapshotProject(description.trim());
+        const manifestEntry = {
+          id: snapshot.id,
+          version: snapshot.version,
+          createdAt: snapshot.createdAt,
+          description: snapshot.description,
+          fileCount: snapshot.fileCount,
+          folderCount: snapshot.folderCount
+        };
+
+        if (directoryHandle) {
+          try {
+            let permission = await directoryHandle.queryPermission({ mode: "readwrite" });
+            if (permission !== "granted") permission = await directoryHandle.requestPermission({ mode: "readwrite" });
+            if (permission !== "granted") throw new Error("Немає дозволу на запис у папку.");
+            const commitsHandle = await directoryHandle.getDirectoryHandle("commits", { create: true });
+            const commitHandle = await commitsHandle.getDirectoryHandle(snapshot.id, { create: true });
+            await writeJsonFile(commitHandle, "snapshot.json", snapshot);
+            let manifest = [];
+            try {
+              const manifestHandle = await commitsHandle.getFileHandle("commits.json");
+              manifest = JSON.parse(await readTextHandle(manifestHandle));
+            } catch (error) {
+              if (error.name !== "NotFoundError") throw error;
+            }
+            if (!Array.isArray(manifest)) manifest = [];
+            manifest.unshift(manifestEntry);
+            await writeJsonFile(commitsHandle, "commits.json", manifest);
+            commits = manifest;
+          } catch (error) {
+            showToast("Не вдалося зберегти коміт у папку: " + error.message);
+            return;
+          }
+        } else {
+          const localSnapshot = Object.assign({}, snapshot);
+          const list = JSON.parse(JSON.stringify(commits));
+          list.unshift(Object.assign({}, manifestEntry, { snapshot: localSnapshot }));
+          try {
+            localStorage.setItem(commitsStoreKey, JSON.stringify(list));
+            commits = list;
+          } catch (error) {
+            showToast("Не вдалося зберегти коміт локально: " + error.message);
+            return;
+          }
+        }
+        selectedCommitId = snapshot.id;
+        renderCommits();
+        showToast("Створено версію " + snapshot.version + " із " + snapshot.fileCount + " файлами.");
+      }
+
+      async function getCommitSnapshot(commit) {
+        if (commit.snapshot) return commit.snapshot;
+        if (!directoryHandle) throw new Error("Збережений snapshot недоступний.");
+        const commitsHandle = await directoryHandle.getDirectoryHandle("commits");
+        const commitHandle = await commitsHandle.getDirectoryHandle(commit.id);
+        const snapshotHandle = await commitHandle.getFileHandle("snapshot.json");
+        return JSON.parse(await readTextHandle(snapshotHandle));
+      }
+
+      async function restoreCommit(commit) {
+        if (!window.confirm("Відновити версію " + commit.version + " та замінити весь поточний код?")) return;
+        try {
+          const snapshot = await getCommitSnapshot(commit);
+          pendingChanges.clear();
+          window.clearTimeout(saveTimers.get(activeFile));
+          saveTimers.delete(activeFile);
+
+          if (directoryHandle) {
+            let permission = await directoryHandle.queryPermission({ mode: "readwrite" });
+            if (permission !== "granted") permission = await directoryHandle.requestPermission({ mode: "readwrite" });
+            if (permission !== "granted") throw new Error("Немає дозволу на відновлення.");
+
+            for (const path of Object.keys(project.files)) {
+              if (!path.startsWith("commits/")) {
+                try {
+                  await removeEntryFromDisk(path, "file");
+                  fileHandles.delete(path);
+                } catch (error) {
+                  if (error.name !== "NotFoundError") throw error;
+                }
+              }
+            }
+            for (const folder of (project.folders || []).slice().sort(function (a, b) { return b.split("/").length - a.split("/").length; })) {
+              if (folder !== "commits" && !folder.startsWith("commits/")) {
+                try {
+                  await removeEntryFromDisk(folder, "folder");
+                } catch (error) {
+                  if (error.name !== "NotFoundError") throw error;
+                }
+              }
+            }
+            for (const folder of snapshot.folders || []) {
+              await createDirectoryOnDisk(folder, true);
+            }
+            for (const [path, content] of Object.entries(snapshot.files || {})) {
+              const written = await writeFileToDirectory(path, content, true);
+              if (!written) throw new Error("Не вдалося записати " + path + ".");
+            }
+          }
+
+          project.files = Object.assign({}, snapshot.files || {});
+          project.fileList = (snapshot.fileList || Object.keys(project.files)).slice();
+          project.folders = (snapshot.folders || []).slice();
+          activeFile = selectProjectFile(project.files);
+          selectedEntry = activeFile ? { type: "file", path: activeFile } : { type: "folder", path: "" };
+          selectedFolderPath = activeFile ? activeFile.split("/").slice(0, -1).join("/") : "";
+          editor.value = project.files[activeFile] || "";
+          saveProject();
+          renderFiles();
+          updateEditorAvailability();
+          updateLines();
+          document.getElementById("editor-wrap").classList.remove("diff-active");
+          document.getElementById("diff-view").replaceChildren();
+          showToast("Відновлено версію " + commit.version + ".");
+        } catch (error) {
+          showToast("Не вдалося відновити версію: " + error.message);
+          console.error("Не вдалося відновити коміт.", error);
+        }
+      }
+
+      function renderCommits() {
+        const panel = document.getElementById("commits-panel");
+        panel.replaceChildren();
+        const create = document.createElement("button");
+        create.type = "button";
+        create.className = "plain-button primary commit-create";
+        create.textContent = "+ Створити коміт";
+        create.addEventListener("click", createCommit);
+        panel.appendChild(create);
+
+        if (!commits.length) {
+          const empty = document.createElement("div");
+          empty.className = "tree-empty";
+          empty.textContent = "Ще немає збережених версій.";
+          panel.appendChild(empty);
+          return;
+        }
+        commits.forEach(function (commit) {
+          const item = document.createElement("div");
+          item.className = "commit-item" + (selectedCommitId === commit.id ? " selected" : "");
+          const title = document.createElement("div");
+          title.className = "commit-title";
+          title.innerHTML = "<span></span><small></small>";
+          title.children[0].textContent = "Версія " + commit.version;
+          title.children[1].textContent = new Date(commit.createdAt).toLocaleString("uk-UA");
+          const description = document.createElement("div");
+          description.className = "commit-description";
+          description.textContent = commit.description || "Збережена версія коду";
+          const meta = document.createElement("div");
+          meta.className = "commit-meta";
+          meta.textContent = (commit.fileCount || 0) + " файлів · " + (commit.folderCount || 0) + " папок";
+          const restore = document.createElement("button");
+          restore.type = "button";
+          restore.className = "plain-button commit-restore";
+          restore.textContent = "Відновити";
+          restore.addEventListener("click", function () {
+            selectedCommitId = commit.id;
+            renderCommits();
+            restoreCommit(commit);
+          });
+          item.appendChild(title);
+          item.appendChild(description);
+          item.appendChild(meta);
+          item.appendChild(restore);
+          panel.appendChild(item);
+        });
       }
 
       function readApiKeyFromProject(files) {
@@ -657,6 +920,7 @@
         updateLines();
         restoreLastProjectFolder();
         saveProject();
+        loadCommitsForProject();
       }
 
       async function restoreLastProjectFolder() {
@@ -1406,9 +1670,31 @@
       document.getElementById("files-toggle").addEventListener("click", function (event) {
         event.stopPropagation();
         const filesPanel = document.querySelector(".files");
+        if (commitViewOpen) {
+          commitViewOpen = false;
+          filesPanel.classList.remove("commits-mode");
+          document.getElementById("commits-panel").classList.remove("open");
+          document.getElementById("file-tree").style.display = "";
+          document.getElementById("root-folder-select").style.display = "";
+          document.getElementById("section-title").textContent = "ПРОВІДНИК";
+          document.getElementById("commits-toggle").classList.remove("active");
+        }
         const isOpen = filesPanel.classList.toggle("mobile-open");
         event.currentTarget.classList.toggle("active", isOpen);
         event.currentTarget.setAttribute("aria-expanded", String(isOpen));
+      });
+      document.getElementById("commits-toggle").addEventListener("click", function (event) {
+        event.stopPropagation();
+        const filesPanel = document.querySelector(".files");
+        commitViewOpen = !commitViewOpen;
+        filesPanel.classList.toggle("commits-mode", commitViewOpen);
+        document.getElementById("commits-panel").classList.toggle("open", commitViewOpen);
+        document.getElementById("file-tree").style.display = commitViewOpen ? "none" : "";
+        document.getElementById("root-folder-select").style.display = commitViewOpen ? "none" : "";
+        document.getElementById("section-title").textContent = commitViewOpen ? "КОМІТИ" : "ПРОВІДНИК";
+        event.currentTarget.classList.toggle("active", commitViewOpen);
+        filesPanel.classList.add("mobile-open");
+        renderCommits();
       });
       document.addEventListener("click", function (event) {
         const filesPanel = document.querySelector(".files");
