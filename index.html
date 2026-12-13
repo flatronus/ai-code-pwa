@@ -187,7 +187,7 @@
       <div class="brand"><span class="brand-mark">✳</span> VIBE STUDIO</div>
       <button class="project-name" id="rename-project" title="Перейменувати проєкт">Без назви <span aria-hidden="true">⌄</span></button>
       <div class="top-spacer"></div>
-      <span class="version-badge" title="Версія застосунку">v1.8.1</span>
+      <span class="version-badge" title="Версія застосунку">v1.8.2</span>
       <div class="model-chip" title="Модель можна змінити в налаштуваннях"><span class="model-dot"></span><span id="model-label">Gemini 4 Hydrogen</span></div>
       <button class="plain-button" id="preview-toggle">▶ <span>Прев’ю</span></button>
       <button class="icon-button" id="settings-open" aria-label="Налаштування моделі" title="Налаштування">⚙</button>
@@ -1497,7 +1497,7 @@
         if (fencedCodeMatches.length === 1) {
           const before = answer.slice(0, answer.indexOf(fencedCodeMatches[0][0]));
           const pathMatch = before.match(/(?:файл(?:ом)?|file)\s*[«"']?([^,\n`]+\.[\w]+)/i);
-          const language = fencedCodeMatches[0][1].toLower();
+          const language = String(fencedCodeMatches[0][1] || "").toLowerCase();
           const inferredPath = pathMatch ? pathMatch[1].trim() : (
             language === "html" ? "index.html" : language === "css" ? "style.css" :
             language === "javascript" || language === "js" ? "script.js" : ""
