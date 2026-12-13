@@ -79,8 +79,10 @@
     .tree-empty { padding: 10px 6px; color: #777986; font-size: 10px; line-height: 1.5; }
     .file-foot { flex: none; margin-top: 12px; color: #666875; font-size: 10px; line-height: 1.5; }
     .commits-panel { display: none; flex: 1; min-height: 0; overflow: auto; }
-    .commits-panel.open { display: grid; align-content: start; gap: 8px; }
-    .commit-create { width: 100%; margin-bottom: 3px; }
+    .commits-panel.open { display: grid; align-content: start; gap: 8px; width: 100%; }
+    .files.commits-mode { grid-column: 2 / 4; }
+    .files.commits-mode ~ .editor-area { display: none; }
+    .files.commits-mode ~ .preview-area { display: none; }
     .commit-item { display: grid; gap: 7px; padding: 10px; border: 1px solid #30313b; border-radius: 9px; background: #1a1b22; }
     .commit-item.selected { border-color: #65724a; background: #202319; }
     .commit-title { display: flex; justify-content: space-between; gap: 8px; color: #ecebf2; font-size: 11px; font-weight: 700; }
@@ -187,7 +189,7 @@
       <div class="brand"><span class="brand-mark">✳</span> VIBE STUDIO</div>
       <button class="project-name" id="rename-project" title="Перейменувати проєкт">Без назви <span aria-hidden="true">⌄</span></button>
       <div class="top-spacer"></div>
-      <span class="version-badge" title="Версія застосунку">v1.8.2</span>
+      <span class="version-badge" title="Версія застосунку">v1.8.4</span>
       <div class="model-chip" title="Модель можна змінити в налаштуваннях"><span class="model-dot"></span><span id="model-label">Gemini 4 Hydrogen</span></div>
       <button class="plain-button" id="preview-toggle">▶ <span>Прев’ю</span></button>
       <button class="icon-button" id="settings-open" aria-label="Налаштування моделі" title="Налаштування">⚙</button>
@@ -484,9 +486,12 @@
         if (activeFile && Object.prototype.hasOwnProperty.call(project.files, activeFile)) {
           project.files[activeFile] = editor.value;
         }
+        const highestVersion = commits.reduce(function (highest, commit) {
+          return Math.max(highest, Number(commit.version) || 0);
+        }, 0);
         return {
           id: String(Date.now()),
-          version: commits.length + 1,
+          version: highestVersion + 1,
           createdAt: new Date().toISOString(),
           description: description || "Збережена версія коду",
           fileCount: Object.keys(project.files).length,
@@ -497,9 +502,14 @@
         };
       }
 
-      async function createCommit() {
-        const description = window.prompt("Опис коміта:", "Збережена версія коду");
-        if (description === null) return;
+      async function createCommit(descriptionOverride) {
+        let description;
+        if (typeof descriptionOverride === "string") {
+          description = descriptionOverride.trim();
+        } else {
+          description = window.prompt("Опис коміта:", "Збережена версія коду");
+          if (description === null) return;
+        }
         saveProject();
         const snapshot = snapshotProject(description.trim());
         const manifestEntry = {
@@ -624,13 +634,6 @@
       function renderCommits() {
         const panel = document.getElementById("commits-panel");
         panel.replaceChildren();
-        const create = document.createElement("button");
-        create.type = "button";
-        create.className = "plain-button primary commit-create";
-        create.textContent = "+ Створити коміт";
-        create.addEventListener("click", createCommit);
-        panel.appendChild(create);
-
         if (!commits.length) {
           const empty = document.createElement("div");
           empty.className = "tree-empty";
@@ -638,17 +641,14 @@
           panel.appendChild(empty);
           return;
         }
-        commits.forEach(function (commit) {
+        commits.slice().sort(function (a, b) {
+          return (Number(b.version) || 0) - (Number(a.version) || 0);
+        }).forEach(function (commit) {
           const item = document.createElement("div");
           item.className = "commit-item" + (selectedCommitId === commit.id ? " selected" : "");
           const title = document.createElement("div");
           title.className = "commit-title";
-          title.innerHTML = "<span></span><small></small>";
-          title.children[0].textContent = "Версія " + commit.version;
-          title.children[1].textContent = new Date(commit.createdAt).toLocaleString("uk-UA");
-          const description = document.createElement("div");
-          description.className = "commit-description";
-          description.textContent = commit.description || "Збережена версія коду";
+          title.textContent = commit.version + " | " + (commit.description || "Збережена версія коду");
           const meta = document.createElement("div");
           meta.className = "commit-meta";
           meta.textContent = (commit.fileCount || 0) + " файлів · " + (commit.folderCount || 0) + " папок";
@@ -662,7 +662,6 @@
             restoreCommit(commit);
           });
           item.appendChild(title);
-          item.appendChild(description);
           item.appendChild(meta);
           item.appendChild(restore);
           panel.appendChild(item);
@@ -1259,6 +1258,10 @@
           showToast("Немає незбережених змін.");
           return;
         }
+        const changedPaths = Array.from(pendingChanges.keys()).sort();
+        const description = changedPaths.length <= 4
+          ? "Збережено: " + changedPaths.join(", ")
+          : "Збережено " + changedPaths.length + " змін у " + changedPaths.slice(0, 4).join(", ") + " та ін.";
         if (activeFile && Object.prototype.hasOwnProperty.call(project.files, activeFile)) {
           project.files[activeFile] = editor.value;
           const activeChange = pendingChanges.get(activeFile);
@@ -1274,6 +1277,8 @@
           document.getElementById("diff-view").replaceChildren();
           document.getElementById("save-file").disabled = true;
           renderFiles();
+          await createCommit(description);
+          showToast("Зміни збережено й автоматично створено коміт.");
           return;
         }
         let failures = 0;
@@ -1301,7 +1306,8 @@
         document.getElementById("editor-wrap").classList.remove("diff-active");
         document.getElementById("diff-view").replaceChildren();
         document.getElementById("save-file").disabled = true;
-        showToast("Усі зміни збережено у папці.");
+        await createCommit(description);
+        showToast("Усі зміни збережено у папці й автоматично створено коміт.");
       }
 
       function updateLines() {
