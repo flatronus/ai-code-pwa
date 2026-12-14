@@ -78,19 +78,48 @@
     .file-tree { display: grid; flex: 1; align-content: start; gap: 3px; min-height: 0; overflow: auto; }
     .tree-empty { padding: 10px 6px; color: #777986; font-size: 10px; line-height: 1.5; }
     .file-foot { flex: none; margin-top: 12px; color: #666875; font-size: 10px; line-height: 1.5; }
-    .commits-panel { display: none; flex: 1; min-height: 0; overflow: auto; }
-    .commits-panel.open { display: grid; align-content: start; gap: 8px; width: 100%; }
-    .files.commits-mode { grid-column: 2 / 4; }
-    .files.commits-mode ~ .editor-area { display: none; }
-    .files.commits-mode ~ .preview-area { display: none; }
-    .commit-item { display: grid; gap: 7px; padding: 10px; border: 1px solid #30313b; border-radius: 9px; background: #1a1b22; }
-    .commit-item.selected { border-color: #65724a; background: #202319; }
-    .commit-title { display: flex; justify-content: space-between; gap: 8px; color: #ecebf2; font-size: 11px; font-weight: 700; }
-    .commit-title small { color: #898b99; font-size: 9px; font-weight: 400; }
-    .commit-description { color: #aaaab6; font-size: 10px; line-height: 1.45; overflow-wrap: anywhere; }
-    .commit-meta { color: #777986; font-size: 9px; }
-    .commit-restore { width: 100%; min-height: 30px; }
-    .files.commits-mode .file-tree, .files.commits-mode .root-folder { display: none; }
+    .commits-view {
+      position: fixed;
+      z-index: 3;
+      inset: 64px 0 0;
+      display: none;
+      min-width: 0;
+      min-height: 0;
+      overflow: auto;
+      background: #15161c;
+    }
+    .commits-view.open { display: block; }
+    .commits-heading {
+      display: flex;
+      align-items: center;
+      height: 54px;
+      padding: 0 22px;
+      border-bottom: 1px solid var(--line);
+      color: #c5c5d0;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: .08em;
+    }
+    .commits-list { width: 100%; }
+    .commit-item {
+      display: flex;
+      align-items: center;
+      width: 100%;
+      min-height: 48px;
+      padding: 10px 22px;
+      border: 0;
+      border-bottom: 1px solid var(--line);
+      background: transparent;
+      color: #ecebf2;
+      text-align: left;
+      font-size: 13px;
+      line-height: 1.45;
+      overflow-wrap: anywhere;
+      cursor: pointer;
+    }
+    .commit-item:hover { background: #202129; }
+    .commit-item.selected { background: #202319; color: var(--lime); }
+    .commits-empty { padding: 18px 22px; color: #777986; font-size: 12px; }
     .editor-area { display: grid; grid-template-rows: 42px minmax(0, 1fr) 32px; min-width: 0; min-height: 0; background: #101116; }
     .editor-toolbar { display: flex; align-items: center; gap: 8px; padding: 0 14px; border-bottom: 1px solid var(--line); background: #14151b; }
     .tab { display: flex; align-items: center; gap: 8px; height: 100%; padding: 0 12px; border-bottom: 2px solid var(--lime); color: #e5e4ec; font-size: 12px; }
@@ -158,6 +187,7 @@
     }
     @media (max-width: 760px) {
       .app { grid-template-rows: 58px minmax(0, 1fr); min-height: 480px; }
+      .commits-view { inset: 58px 0 0; }
       .topbar { gap: 10px; padding: 0 12px; }
       .brand { min-width: auto; font-size: 0; }
       .brand-mark { font-size: 18px; }
@@ -189,7 +219,7 @@
       <div class="brand"><span class="brand-mark">✳</span> VIBE STUDIO</div>
       <button class="project-name" id="rename-project" title="Перейменувати проєкт">Без назви <span aria-hidden="true">⌄</span></button>
       <div class="top-spacer"></div>
-      <span class="version-badge" title="Версія застосунку">v1.8.5</span>
+      <span class="version-badge" title="Версія застосунку">v1.8.6</span>
       <div class="model-chip" title="Модель можна змінити в налаштуваннях"><span class="model-dot"></span><span id="model-label">Gemini 4 Hydrogen</span></div>
       <button class="plain-button" id="preview-toggle">▶ <span>Прев’ю</span></button>
       <button class="icon-button" id="settings-open" aria-label="Налаштування моделі" title="Налаштування">⚙</button>
@@ -222,9 +252,12 @@
         </div>
         <button class="root-folder" id="root-folder-select" type="button" title="Вибрати кореневу папку"><span>▾</span><span id="root-folder-name">Папку не відкрито</span></button>
         <div class="file-tree" id="file-tree"></div>
-        <div class="commits-panel" id="commits-panel"></div>
         <div class="file-foot" id="file-foot">Відкрий папку, щоб редагувати й зберігати файли проєкту.</div>
       </aside>
+      <section class="commits-view" id="commits-view" aria-label="Історія версій">
+        <div class="commits-heading">ІСТОРІЯ ВЕРСІЙ</div>
+        <div class="commits-list" id="commits-list"></div>
+      </section>
       <section class="editor-area" id="editor-area" aria-label="Редактор коду">
         <div class="editor-toolbar">
           <div class="tab"><span class="tab-icon">◈</span><span id="active-file-label">—</span></div>
@@ -632,11 +665,11 @@
       }
 
       function renderCommits() {
-        const panel = document.getElementById("commits-panel");
+        const panel = document.getElementById("commits-list");
         panel.replaceChildren();
         if (!commits.length) {
           const empty = document.createElement("div");
-          empty.className = "tree-empty";
+          empty.className = "commits-empty";
           empty.textContent = "Ще немає збережених версій.";
           panel.appendChild(empty);
           return;
@@ -644,26 +677,15 @@
         commits.slice().sort(function (a, b) {
           return (Number(b.version) || 0) - (Number(a.version) || 0);
         }).forEach(function (commit) {
-          const item = document.createElement("div");
+          const item = document.createElement("button");
+          item.type = "button";
           item.className = "commit-item" + (selectedCommitId === commit.id ? " selected" : "");
-          const title = document.createElement("div");
-          title.className = "commit-title";
-          title.textContent = commit.version + " | " + (commit.description || "Збережена версія коду");
-          const meta = document.createElement("div");
-          meta.className = "commit-meta";
-          meta.textContent = (commit.fileCount || 0) + " файлів · " + (commit.folderCount || 0) + " папок";
-          const restore = document.createElement("button");
-          restore.type = "button";
-          restore.className = "plain-button commit-restore";
-          restore.textContent = "Відновити";
-          restore.addEventListener("click", function () {
+          item.textContent = commit.version + " | " + (commit.description || "Збережена версія коду");
+          item.addEventListener("click", function () {
             selectedCommitId = commit.id;
             renderCommits();
             restoreCommit(commit);
           });
-          item.appendChild(title);
-          item.appendChild(meta);
-          item.appendChild(restore);
           panel.appendChild(item);
         });
       }
@@ -1715,11 +1737,7 @@
         const filesPanel = document.querySelector(".files");
         if (commitViewOpen) {
           commitViewOpen = false;
-          filesPanel.classList.remove("commits-mode");
-          document.getElementById("commits-panel").classList.remove("open");
-          document.getElementById("file-tree").style.display = "";
-          document.getElementById("root-folder-select").style.display = "";
-          document.getElementById("section-title").textContent = "ПРОВІДНИК";
+          document.getElementById("commits-view").classList.remove("open");
           document.getElementById("commits-toggle").classList.remove("active");
         }
         const isOpen = filesPanel.classList.toggle("mobile-open");
@@ -1730,13 +1748,13 @@
         event.stopPropagation();
         const filesPanel = document.querySelector(".files");
         commitViewOpen = !commitViewOpen;
-        filesPanel.classList.toggle("commits-mode", commitViewOpen);
-        document.getElementById("commits-panel").classList.toggle("open", commitViewOpen);
-        document.getElementById("file-tree").style.display = commitViewOpen ? "none" : "";
-        document.getElementById("root-folder-select").style.display = commitViewOpen ? "none" : "";
-        document.getElementById("section-title").textContent = commitViewOpen ? "КОМІТИ" : "ПРОВІДНИК";
+        document.getElementById("commits-view").classList.toggle("open", commitViewOpen);
         event.currentTarget.classList.toggle("active", commitViewOpen);
-        filesPanel.classList.add("mobile-open");
+        filesPanel.classList.toggle("mobile-open", commitViewOpen && window.innerWidth <= 760);
+        if (commitViewOpen) {
+          document.getElementById("files-toggle").classList.remove("active");
+          document.getElementById("files-toggle").setAttribute("aria-expanded", "false");
+        }
         renderCommits();
       });
       document.addEventListener("click", function (event) {
