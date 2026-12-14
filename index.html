@@ -249,7 +249,7 @@
       <div class="brand"><span class="brand-mark">✳</span> VIBE STUDIO</div>
       <button class="project-name" id="rename-project" title="Перейменувати проєкт">Без назви <span aria-hidden="true">⌄</span></button>
       <div class="top-spacer"></div>
-      <span class="version-badge" title="Версія застосунку">v1.8.7</span>
+      <span class="version-badge" title="Версія застосунку">v1.8.8</span>
       <div class="model-chip" title="Модель можна змінити в налаштуваннях"><span class="model-dot"></span><span id="model-label">Gemini 4 Hydrogen</span></div>
       <button class="plain-button" id="preview-toggle">▶ <span>Прев’ю</span></button>
       <button class="icon-button" id="settings-open" aria-label="Налаштування моделі" title="Налаштування">⚙</button>
@@ -357,12 +357,13 @@
       const storeKey = "vibe-studio-project-v1";
       const settingsStoreKey = "vibe-studio-settings-v1";
       const commitsStoreKey = "vibe-studio-commits-v1";
+      const activeFileStoreKey = "vibe-studio-active-file-v1";
       const directoryDbName = "vibe-studio-directory-v1";
-      const APP_VERSION = "1.8.7";
+      const APP_VERSION = "1.8.8";
       const editableExtensions = new Set([".html", ".htm", ".css", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".json", ".md", ".txt", ".py", ".java", ".kt", ".cs", ".csproj", ".sln", ".xml", ".yaml", ".yml", ".toml", ".properties", ".sh", ".sql", ".php", ".go", ".rs", ".rb", ".c", ".h", ".cpp", ".hpp", ".vue", ".svelte", ".dart", ".swift", ".gradle", ".gitignore", ".env"]);
       const skippedDirectories = new Set([".git", "node_modules", "commits"]);
       let project = loadProject();
-      let activeFile = "index.html";
+      let activeFile = loadActiveFile();
       let apiKey = "";
       let modelName = "gemini-4-hydrogen";
       let chatAttachments = [];
@@ -684,7 +685,7 @@
           project.files = Object.assign({}, snapshot.files || {});
           project.fileList = (snapshot.fileList || Object.keys(project.files)).slice();
           project.folders = (snapshot.folders || []).slice();
-          activeFile = selectProjectFile(project.files);
+          activeFile = selectProjectFile(project.files, loadActiveFile());
           selectedEntry = activeFile ? { type: "file", path: activeFile } : { type: "folder", path: "" };
           selectedFolderPath = activeFile ? activeFile.split("/").slice(0, -1).join("/") : "";
           editor.value = project.files[activeFile] || "";
@@ -945,6 +946,9 @@
           else queueDiskSave(activeFile, editor.value);
         }
         activeFile = name;
+        try { localStorage.setItem(activeFileStoreKey, name); } catch (error) {
+          console.warn("Не вдалося запам'ятати вибраний файл.", error);
+        }
         selectedFolderPath = name.split("/").slice(0, -1).join("/");
         selectedEntry = { type: "file", path: name };
         editor.value = project.files[name];
@@ -977,16 +981,28 @@
         }
       }
 
-      function selectProjectFile(files) {
+      function loadActiveFile() {
+        try { return localStorage.getItem(activeFileStoreKey) || ""; }
+        catch (error) { return ""; }
+      }
+
+      function selectProjectFile(files, preferred) {
         const names = Object.keys(files).sort();
+        if (preferred && Object.prototype.hasOwnProperty.call(files, preferred)) return preferred;
         return names.includes("index.html") ? "index.html" : names[0] || "";
       }
 
       function displayProjectFiles() {
-        activeFile = selectProjectFile(project.files);
+        activeFile = selectProjectFile(project.files, activeFile || loadActiveFile());
         selectedFolderPath = activeFile ? activeFile.split("/").slice(0, -1).join("/") : "";
         selectedEntry = activeFile ? { type: "file", path: activeFile } : { type: "folder", path: "" };
         editor.value = project.files[activeFile] || "";
+        try {
+          if (activeFile) localStorage.setItem(activeFileStoreKey, activeFile);
+          else localStorage.removeItem(activeFileStoreKey);
+        } catch (error) {
+          console.warn("Не вдалося запам'ятати вибраний файл.", error);
+        }
         updateEditorAvailability();
         document.getElementById("rename-project").firstChild.textContent = project.name + " ";
         updateRootLabel();
@@ -1545,7 +1561,7 @@
           updateEditorAvailability();
           updateLines();
         } else if (activeFile === path) {
-          activeFile = selectProjectFile(project.files);
+          activeFile = selectProjectFile(project.files, loadActiveFile());
           editor.value = project.files[activeFile] || "";
           updateEditorAvailability();
           updateLines();
