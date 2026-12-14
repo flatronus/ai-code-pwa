@@ -249,7 +249,7 @@
       <div class="brand"><span class="brand-mark">✳</span> VIBE STUDIO</div>
       <button class="project-name" id="rename-project" title="Перейменувати проєкт">Без назви <span aria-hidden="true">⌄</span></button>
       <div class="top-spacer"></div>
-      <span class="version-badge" title="Версія застосунку">v1.8.10</span>
+      <span class="version-badge" title="Версія застосунку">v1.8.11</span>
       <div class="model-chip" title="Модель можна змінити в налаштуваннях"><span class="model-dot"></span><span id="model-label">Gemini 4 Hydrogen</span></div>
       <button class="plain-button" id="preview-toggle">▶ <span>Прев’ю</span></button>
       <button class="icon-button" id="settings-open" aria-label="Налаштування моделі" title="Налаштування">⚙</button>
@@ -359,7 +359,7 @@
       const commitsStoreKey = "vibe-studio-commits-v1";
       const activeFileStoreKey = "vibe-studio-active-file-v1";
       const directoryDbName = "vibe-studio-directory-v1";
-      const APP_VERSION = "1.8.10";
+      const APP_VERSION = "1.8.11";
       const editableExtensions = new Set([".html", ".htm", ".css", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".json", ".md", ".txt", ".py", ".java", ".kt", ".cs", ".csproj", ".sln", ".xml", ".yaml", ".yml", ".toml", ".properties", ".sh", ".sql", ".php", ".go", ".rs", ".rb", ".c", ".h", ".cpp", ".hpp", ".vue", ".svelte", ".dart", ".swift", ".gradle", ".gitignore", ".env"]);
       const skippedDirectories = new Set([".git", "node_modules", "commits"]);
       let project = loadProject();
@@ -525,13 +525,13 @@
         try {
           const permission = await directoryHandle.queryPermission({ mode: "readwrite" });
           if (permission !== "granted") {
-            loadLocalCommits();
+            commits = [];
             renderCommits();
             return;
           }
           const commitsHandle = await directoryHandle.getDirectoryHandle("commits").catch(function () { return null; });
           if (!commitsHandle) {
-            loadLocalCommits();
+            commits = [];
             renderCommits();
             return;
           }
@@ -546,18 +546,33 @@
           renderCommits();
         } catch (error) {
           console.warn("Не вдалося завантажити коміти проєкту.", error);
-          loadLocalCommits();
+          commits = [];
           renderCommits();
         }
       }
 
-      function snapshotProject(description) {
+      function createCommitId() {
+        if (window.crypto && typeof window.crypto.randomUUID === "function") {
+          return window.crypto.randomUUID();
+        }
+        return "commit-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
+      }
+
+      function getNextCommitSequence(manifest) {
+        const values = manifest.map(function (entry) {
+          return Number(entry.sequence || 0);
+        });
+        return Math.max(0, ...values) + 1;
+      }
+
+      function snapshotProject(description, id, sequence) {
         if (activeFile && Object.prototype.hasOwnProperty.call(project.files, activeFile)) {
           project.files[activeFile] = editor.value;
         }
         return {
-          id: APP_VERSION,
+          id: id,
           version: APP_VERSION,
+          sequence: sequence,
           createdAt: new Date().toISOString(),
           description: description || "Збережена версія коду",
           fileCount: Object.keys(project.files).length,
@@ -577,10 +592,32 @@
           if (description === null) return;
         }
         saveProject();
-        const snapshot = snapshotProject(description.trim());
+        let existingManifest = [];
+        if (directoryHandle) {
+          try {
+            let permission = await directoryHandle.queryPermission({ mode: "readwrite" });
+            if (permission !== "granted") permission = await directoryHandle.requestPermission({ mode: "readwrite" });
+            if (permission !== "granted") throw new Error("Немає дозволу на запис у папку.");
+            const commitsHandle = await directoryHandle.getDirectoryHandle("commits", { create: true });
+            try {
+              const manifestHandle = await commitsHandle.getFileHandle("commits.json");
+              const manifest = JSON.parse(await readTextHandle(manifestHandle));
+              if (Array.isArray(manifest)) existingManifest = manifest;
+            } catch (error) {
+              if (error.name !== "NotFoundError") throw error;
+            }
+          } catch (error) {
+            showToast("Не вдалося прочитати історію комітів: " + error.message);
+            return;
+          }
+        }
+        const sequence = getNextCommitSequence(directoryHandle ? existingManifest : commits);
+        const id = createCommitId();
+        const snapshot = snapshotProject(description.trim(), id, sequence);
         const manifestEntry = {
           id: snapshot.id,
           version: snapshot.version,
+          sequence: snapshot.sequence,
           createdAt: snapshot.createdAt,
           description: snapshot.description,
           fileCount: snapshot.fileCount,
@@ -603,9 +640,6 @@
               if (error.name !== "NotFoundError") throw error;
             }
             if (!Array.isArray(manifest)) manifest = [];
-            manifest = manifest.filter(function (entry) {
-              return String(entry.version) !== APP_VERSION && String(entry.id) !== APP_VERSION;
-            });
             manifest.unshift(manifestEntry);
             await writeJsonFile(commitsHandle, "commits.json", manifest);
             commits = manifest;
@@ -616,9 +650,7 @@
         } else {
           const localSnapshot = Object.assign({}, snapshot);
           const list = JSON.parse(JSON.stringify(commits));
-          const previousList = list.filter(function (entry) {
-            return String(entry.version) !== APP_VERSION && String(entry.id) !== APP_VERSION;
-          });
+          const previousList = list.slice();
           previousList.unshift(Object.assign({}, manifestEntry, { snapshot: localSnapshot }));
           try {
             localStorage.setItem(commitsStoreKey, JSON.stringify(previousList));
@@ -718,19 +750,16 @@
           return;
         }
         commits.slice().sort(function (a, b) {
-          const left = String(a.version || "").split(".").map(Number);
-          const right = String(b.version || "").split(".").map(Number);
-          for (let index = 0; index < Math.max(left.length, right.length); index += 1) {
-            const difference = (right[index] || 0) - (left[index] || 0);
-            if (difference) return difference;
-          }
-          return 0;
+          const sequenceDifference = Number(b.sequence || 0) - Number(a.sequence || 0);
+          if (sequenceDifference) return sequenceDifference;
+          return String(b.createdAt || "").localeCompare(String(a.createdAt || ""));
         }).forEach(function (commit) {
           const item = document.createElement("div");
           item.className = "commit-item" + (selectedCommitId === commit.id ? " selected" : "");
           const text = document.createElement("div");
           text.className = "commit-text";
-          text.textContent = commit.version + " | " + (commit.description || "Збережена версія коду");
+          const commitNumber = commit.sequence ? "#" + commit.sequence + " · " : "";
+          text.textContent = commitNumber + commit.version + " | " + (commit.description || "Збережена версія коду");
           const restore = document.createElement("button");
           restore.type = "button";
           restore.className = "commit-restore";
