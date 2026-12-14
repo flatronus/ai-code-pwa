@@ -249,7 +249,7 @@
       <div class="brand"><span class="brand-mark">✳</span> VIBE STUDIO</div>
       <button class="project-name" id="rename-project" title="Перейменувати проєкт">Без назви <span aria-hidden="true">⌄</span></button>
       <div class="top-spacer"></div>
-      <span class="version-badge" title="Версія застосунку">v1.8.11</span>
+      <span class="version-badge" title="Версія застосунку">v1.8.12</span>
       <div class="model-chip" title="Модель можна змінити в налаштуваннях"><span class="model-dot"></span><span id="model-label">Gemini 4 Hydrogen</span></div>
       <button class="plain-button" id="preview-toggle">▶ <span>Прев’ю</span></button>
       <button class="icon-button" id="settings-open" aria-label="Налаштування моделі" title="Налаштування">⚙</button>
@@ -359,7 +359,8 @@
       const commitsStoreKey = "vibe-studio-commits-v1";
       const activeFileStoreKey = "vibe-studio-active-file-v1";
       const directoryDbName = "vibe-studio-directory-v1";
-      const APP_VERSION = "1.8.11";
+      const APP_VERSION = "1.8.12";
+      const TARGET_VERSION_LOG = "log-versions.md";
       const editableExtensions = new Set([".html", ".htm", ".css", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".json", ".md", ".txt", ".py", ".java", ".kt", ".cs", ".csproj", ".sln", ".xml", ".yaml", ".yml", ".toml", ".properties", ".sh", ".sql", ".php", ".go", ".rs", ".rb", ".c", ".h", ".cpp", ".hpp", ".vue", ".svelte", ".dart", ".swift", ".gradle", ".gitignore", ".env"]);
       const skippedDirectories = new Set([".git", "node_modules", "commits"]);
       let project = loadProject();
@@ -384,6 +385,7 @@
       let commits = [];
       let selectedCommitId = "";
       let commitViewOpen = false;
+      let pendingCommitDescription = "";
       const editor = document.getElementById("code-editor");
       const fileTree = document.getElementById("file-tree");
       const chat = document.getElementById("chat");
@@ -565,13 +567,106 @@
         return Math.max(0, ...values) + 1;
       }
 
-      function snapshotProject(description, id, sequence) {
+      function findTargetVersionLogPath() {
+        const names = [TARGET_VERSION_LOG, "LOG-VERSIONS.MD", "Log-Versions.md"];
+        for (const name of names) {
+          if (Object.prototype.hasOwnProperty.call(project.files, name)) return name;
+        }
+        const matching = (project.fileList || Object.keys(project.files)).find(function (path) {
+          return String(path).toLowerCase().endsWith("/" + TARGET_VERSION_LOG) ||
+            String(path).toLowerCase() === TARGET_VERSION_LOG;
+        });
+        return matching || null;
+      }
+
+      function parseTargetVersionLog() {
+        const path = findTargetVersionLogPath();
+        if (path) {
+          const text = String(project.files[path] || "");
+          const matches = Array.from(text.matchAll(/^\|\s*v?(\d+\.\d+\.\d+)\s*\|\s*(.*?)\s*\|/gm));
+          if (matches.length) {
+            const match = matches[matches.length - 1];
+            return {
+              path: path,
+              version: match[1],
+              description: String(match[2]).replace(/\s*\|\s*$/, "").trim()
+            };
+          }
+        }
+        if (Object.prototype.hasOwnProperty.call(project.files, "package.json")) {
+          try {
+            const packageJson = JSON.parse(project.files["package.json"]);
+            if (/^\d+\.\d+\.\d+$/.test(String(packageJson.version || ""))) {
+              return {
+                path: TARGET_VERSION_LOG,
+                version: String(packageJson.version),
+                description: "Поточна версія цільового застосунку"
+              };
+            }
+          } catch (error) {
+            console.warn("Не вдалося прочитати версію package.json.", error);
+          }
+        }
+        const readmePath = (project.fileList || Object.keys(project.files)).find(function (filePath) {
+          return String(filePath).toLowerCase() === "readme.md";
+        });
+        if (readmePath) {
+          const readme = String(project.files[readmePath] || "");
+          const tableMatches = Array.from(readme.matchAll(/^\|\s*v?(\d+\.\d+\.\d+)\s*\|\s*(.*?)\s*\|/gm));
+          if (tableMatches.length) {
+            const match = tableMatches[tableMatches.length - 1];
+            return {
+              path: TARGET_VERSION_LOG,
+              version: match[1],
+              description: String(match[2]).trim()
+            };
+          }
+        }
+        return null;
+      }
+
+      function incrementPatchVersion(version) {
+        const parts = String(version || "0.0.0").match(/^(\d+)\.(\d+)\.(\d+)$/);
+        if (!parts) return "0.1.0";
+        return parts[1] + "." + parts[2] + "." + (Number(parts[3]) + 1);
+      }
+
+      function cleanFeatureDescription(description) {
+        let value = String(description || "").replace(/\s+/g, " ").replace(/^[\s>*#-]+/, "").trim();
+        if (value.length > 180) value = value.slice(0, 177).trim() + "...";
+        return value || "Оновлено функціональність застосунку.";
+      }
+
+      function ensureTargetVersionLog(featureDescription) {
+        const description = cleanFeatureDescription(featureDescription);
+        let latest = parseTargetVersionLog();
+        if (latest && latest.description === description) {
+          return { version: latest.version, description: latest.description };
+        }
+        const path = TARGET_VERSION_LOG;
+        const existing = latest && latest.path === TARGET_VERSION_LOG
+          ? String(project.files[path] || "")
+          : "";
+        const version = latest ? incrementPatchVersion(latest.version) : "0.1.0";
+        let logText = existing.trim();
+        if (!logText) {
+          logText = "# Історія версій\n\n| Номер версії | Опис змін |\n|---|---|\n";
+        }
+        logText = logText.replace(/\s*$/, "") + "\n| " + version + " | " + description + " |";
+        project.files[path] = logText + "\n";
+        project.fileList = project.fileList || [];
+        if (!project.fileList.includes(path)) project.fileList.push(path);
+        saveProject();
+        return { version: version, description: description };
+      }
+
+      function snapshotProject(description, id, sequence, targetVersion) {
         if (activeFile && Object.prototype.hasOwnProperty.call(project.files, activeFile)) {
           project.files[activeFile] = editor.value;
         }
         return {
           id: id,
-          version: APP_VERSION,
+          version: targetVersion,
           sequence: sequence,
           createdAt: new Date().toISOString(),
           description: description || "Збережена версія коду",
@@ -584,14 +679,20 @@
       }
 
       async function createCommit(descriptionOverride) {
-        let description;
-        if (typeof descriptionOverride === "string") {
-          description = descriptionOverride.trim();
-        } else {
-          description = window.prompt("Опис коміта:", "Збережена версія коду");
-          if (description === null) return;
-        }
+        const featureDescription = typeof descriptionOverride === "string"
+          ? descriptionOverride
+          : "Оновлено функціональність застосунку.";
+        const targetVersionLog = ensureTargetVersionLog(featureDescription);
+        const description = targetVersionLog.description;
         saveProject();
+        if (directoryHandle && Object.prototype.hasOwnProperty.call(project.files, TARGET_VERSION_LOG)) {
+          try {
+            await writeFileTracked(TARGET_VERSION_LOG, project.files[TARGET_VERSION_LOG], true);
+          } catch (error) {
+            showToast("Не вдалося записати log-versions.md: " + error.message);
+            return;
+          }
+        }
         let existingManifest = [];
         if (directoryHandle) {
           try {
@@ -613,7 +714,7 @@
         }
         const sequence = getNextCommitSequence(directoryHandle ? existingManifest : commits);
         const id = createCommitId();
-        const snapshot = snapshotProject(description.trim(), id, sequence);
+        const snapshot = snapshotProject(description, id, sequence, targetVersionLog.version);
         const manifestEntry = {
           id: snapshot.id,
           version: snapshot.version,
@@ -758,8 +859,7 @@
           item.className = "commit-item" + (selectedCommitId === commit.id ? " selected" : "");
           const text = document.createElement("div");
           text.className = "commit-text";
-          const commitNumber = commit.sequence ? "#" + commit.sequence + " · " : "";
-          text.textContent = commitNumber + commit.version + " | " + (commit.description || "Збережена версія коду");
+          text.textContent = commit.version + " | " + (commit.description || "Оновлено функціональність застосунку");
           const restore = document.createElement("button");
           restore.type = "button";
           restore.className = "commit-restore";
@@ -1382,9 +1482,9 @@
           return;
         }
         const changedPaths = Array.from(pendingChanges.keys()).sort();
-        const description = changedPaths.length <= 4
-          ? "Збережено: " + changedPaths.join(", ")
-          : "Збережено " + changedPaths.length + " змін у " + changedPaths.slice(0, 4).join(", ") + " та ін.";
+        const description = cleanFeatureDescription(
+          pendingCommitDescription || "Оновлено функціональність застосунку."
+        );
         if (activeFile && Object.prototype.hasOwnProperty.call(project.files, activeFile)) {
           project.files[activeFile] = editor.value;
           const activeChange = pendingChanges.get(activeFile);
@@ -1404,6 +1504,7 @@
           document.getElementById("save-file").disabled = true;
           renderFiles();
           await createCommit(description);
+          pendingCommitDescription = "";
           showToast("Зміни збережено й автоматично створено коміт.");
           return;
         }
@@ -1436,6 +1537,7 @@
         document.getElementById("diff-view").replaceChildren();
         document.getElementById("save-file").disabled = true;
         await createCommit(description);
+        pendingCommitDescription = "";
         showToast("Усі зміни збережено у папці й автоматично створено коміт.");
       }
 
@@ -1700,6 +1802,7 @@
       async function sendPrompt(text) {
         const promptText = text.trim();
         if (!promptText) return;
+        pendingCommitDescription = cleanFeatureDescription(promptText);
         const historySnapshot = chatHistory.slice(-20);
         if (!apiKey) {
           openSettings();
@@ -1725,7 +1828,7 @@
         }).join("\n\n");
         const requestText = activeFileContext + "\n\nСтан усіх файлів проєкту:\n" + projectSnapshot +
           (attachmentText ? "\n\n" + attachmentText : "") + "\n\nЗапит користувача: " + promptText +
-          "\n\nЯкщо користувач просить змінити, видалити або створити файли, спочатку коротко поясни зміни українською. ОБОВ’ЯЗКОВО поверни ОДИН fenced code block з міткою json і об’єктом {\"operations\":[{\"action\":\"update|create|delete\",\"path\":\"шлях/файл.ext\",\"content\":\"повний вміст для update/create\"}]}. Для існуючих файлів action має бути update, для нових create. Не повертай code block для пояснення без змін.";
+          "\n\nЯкщо користувач просить змінити, видалити або створити файли, спочатку коротко поясни зміни українською. Опис має називати додану функцію або можливість, а не перелік змінених файлів. Якщо в проєкті є log-versions.md, чітко узгодь нову версію й опис функції з історією версій. ОБОВ’ЯЗКОВО поверни ОДИН fenced code block з міткою json і об’єктом {\"operations\":[{\"action\":\"update|create|delete\",\"path\":\"шлях/файл.ext\",\"content\":\"повний вміст для update/create\"}]}. Для існуючих файлів action має бути update, для нових create. Не повертай code block для пояснення без змін.";
         const geminiHistory = historySnapshot.map(function (entry) {
           return { role: entry.role === "assistant" ? "model" : "user", parts: [{ text: entry.text }] };
         });
