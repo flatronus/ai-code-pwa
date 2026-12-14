@@ -81,7 +81,7 @@
     .commits-view {
       position: fixed;
       z-index: 3;
-      inset: 64px 0 0;
+      inset: 64px 342px 0 58px;
       display: none;
       min-width: 0;
       min-height: 0;
@@ -92,6 +92,7 @@
     .commits-heading {
       display: flex;
       align-items: center;
+      justify-content: space-between;
       height: 54px;
       padding: 0 22px;
       border-bottom: 1px solid var(--line);
@@ -100,10 +101,23 @@
       font-weight: 700;
       letter-spacing: .08em;
     }
+    .commits-close {
+      width: 34px;
+      height: 34px;
+      padding: 0;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: transparent;
+      color: #c4c3ce;
+      cursor: pointer;
+      font-size: 16px;
+    }
+    .commits-close:hover { border-color: #555664; color: white; }
     .commits-list { width: 100%; }
     .commit-item {
       display: flex;
       align-items: center;
+      gap: 12px;
       width: 100%;
       min-height: 48px;
       padding: 10px 22px;
@@ -111,14 +125,29 @@
       border-bottom: 1px solid var(--line);
       background: transparent;
       color: #ecebf2;
+    }
+    .commit-item:hover { background: #202129; }
+    .commit-item.selected { background: #202319; color: var(--lime); }
+    .commit-text {
+      flex: 1;
+      min-width: 0;
       text-align: left;
       font-size: 13px;
       line-height: 1.45;
       overflow-wrap: anywhere;
-      cursor: pointer;
     }
-    .commit-item:hover { background: #202129; }
-    .commit-item.selected { background: #202319; color: var(--lime); }
+    .commit-restore {
+      flex: none;
+      min-height: 32px;
+      padding: 0 12px;
+      border: 1px solid #454750;
+      border-radius: 8px;
+      background: transparent;
+      color: #e4e3eb;
+      cursor: pointer;
+      font-size: 11px;
+    }
+    .commit-restore:hover { border-color: var(--lime); color: var(--lime); }
     .commits-empty { padding: 18px 22px; color: #777986; font-size: 12px; }
     .editor-area { display: grid; grid-template-rows: 42px minmax(0, 1fr) 32px; min-width: 0; min-height: 0; background: #101116; }
     .editor-toolbar { display: flex; align-items: center; gap: 8px; padding: 0 14px; border-bottom: 1px solid var(--line); background: #14151b; }
@@ -184,10 +213,11 @@
     @media (max-width: 1000px) {
       .workspace { grid-template-columns: 52px 170px minmax(0, 1fr) 290px; }
       .brand { min-width: 170px; }
+      .commits-view { right: 290px; left: 52px; }
     }
     @media (max-width: 760px) {
       .app { grid-template-rows: 58px minmax(0, 1fr); min-height: 480px; }
-      .commits-view { inset: 58px 0 0; }
+      .commits-view { inset: 58px 0 0 48px; }
       .topbar { gap: 10px; padding: 0 12px; }
       .brand { min-width: auto; font-size: 0; }
       .brand-mark { font-size: 18px; }
@@ -219,7 +249,7 @@
       <div class="brand"><span class="brand-mark">✳</span> VIBE STUDIO</div>
       <button class="project-name" id="rename-project" title="Перейменувати проєкт">Без назви <span aria-hidden="true">⌄</span></button>
       <div class="top-spacer"></div>
-      <span class="version-badge" title="Версія застосунку">v1.8.6</span>
+      <span class="version-badge" title="Версія застосунку">v1.8.7</span>
       <div class="model-chip" title="Модель можна змінити в налаштуваннях"><span class="model-dot"></span><span id="model-label">Gemini 4 Hydrogen</span></div>
       <button class="plain-button" id="preview-toggle">▶ <span>Прев’ю</span></button>
       <button class="icon-button" id="settings-open" aria-label="Налаштування моделі" title="Налаштування">⚙</button>
@@ -255,7 +285,10 @@
         <div class="file-foot" id="file-foot">Відкрий папку, щоб редагувати й зберігати файли проєкту.</div>
       </aside>
       <section class="commits-view" id="commits-view" aria-label="Історія версій">
-        <div class="commits-heading">ІСТОРІЯ ВЕРСІЙ</div>
+        <div class="commits-heading">
+          <span>ІСТОРІЯ ВЕРСІЙ</span>
+          <button class="commits-close" id="commits-close" type="button" aria-label="Закрити історію версій" title="Закрити">×</button>
+        </div>
         <div class="commits-list" id="commits-list"></div>
       </section>
       <section class="editor-area" id="editor-area" aria-label="Редактор коду">
@@ -325,6 +358,7 @@
       const settingsStoreKey = "vibe-studio-settings-v1";
       const commitsStoreKey = "vibe-studio-commits-v1";
       const directoryDbName = "vibe-studio-directory-v1";
+      const APP_VERSION = "1.8.7";
       const editableExtensions = new Set([".html", ".htm", ".css", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".json", ".md", ".txt", ".py", ".java", ".kt", ".cs", ".csproj", ".sln", ".xml", ".yaml", ".yml", ".toml", ".properties", ".sh", ".sql", ".php", ".go", ".rs", ".rb", ".c", ".h", ".cpp", ".hpp", ".vue", ".svelte", ".dart", ".swift", ".gradle", ".gitignore", ".env"]);
       const skippedDirectories = new Set([".git", "node_modules", "commits"]);
       let project = loadProject();
@@ -519,12 +553,9 @@
         if (activeFile && Object.prototype.hasOwnProperty.call(project.files, activeFile)) {
           project.files[activeFile] = editor.value;
         }
-        const highestVersion = commits.reduce(function (highest, commit) {
-          return Math.max(highest, Number(commit.version) || 0);
-        }, 0);
         return {
-          id: String(Date.now()),
-          version: highestVersion + 1,
+          id: APP_VERSION,
+          version: APP_VERSION,
           createdAt: new Date().toISOString(),
           description: description || "Збережена версія коду",
           fileCount: Object.keys(project.files).length,
@@ -570,6 +601,9 @@
               if (error.name !== "NotFoundError") throw error;
             }
             if (!Array.isArray(manifest)) manifest = [];
+            manifest = manifest.filter(function (entry) {
+              return String(entry.version) !== APP_VERSION && String(entry.id) !== APP_VERSION;
+            });
             manifest.unshift(manifestEntry);
             await writeJsonFile(commitsHandle, "commits.json", manifest);
             commits = manifest;
@@ -580,10 +614,13 @@
         } else {
           const localSnapshot = Object.assign({}, snapshot);
           const list = JSON.parse(JSON.stringify(commits));
-          list.unshift(Object.assign({}, manifestEntry, { snapshot: localSnapshot }));
+          const previousList = list.filter(function (entry) {
+            return String(entry.version) !== APP_VERSION && String(entry.id) !== APP_VERSION;
+          });
+          previousList.unshift(Object.assign({}, manifestEntry, { snapshot: localSnapshot }));
           try {
-            localStorage.setItem(commitsStoreKey, JSON.stringify(list));
-            commits = list;
+            localStorage.setItem(commitsStoreKey, JSON.stringify(previousList));
+            commits = previousList;
           } catch (error) {
             showToast("Не вдалося зберегти коміт локально: " + error.message);
             return;
@@ -657,6 +694,9 @@
           updateLines();
           document.getElementById("editor-wrap").classList.remove("diff-active");
           document.getElementById("diff-view").replaceChildren();
+          commitViewOpen = false;
+          document.getElementById("commits-view").classList.remove("open");
+          document.getElementById("commits-toggle").classList.remove("active");
           showToast("Відновлено версію " + commit.version + ".");
         } catch (error) {
           showToast("Не вдалося відновити версію: " + error.message);
@@ -675,17 +715,30 @@
           return;
         }
         commits.slice().sort(function (a, b) {
-          return (Number(b.version) || 0) - (Number(a.version) || 0);
+          const left = String(a.version || "").split(".").map(Number);
+          const right = String(b.version || "").split(".").map(Number);
+          for (let index = 0; index < Math.max(left.length, right.length); index += 1) {
+            const difference = (right[index] || 0) - (left[index] || 0);
+            if (difference) return difference;
+          }
+          return 0;
         }).forEach(function (commit) {
-          const item = document.createElement("button");
-          item.type = "button";
+          const item = document.createElement("div");
           item.className = "commit-item" + (selectedCommitId === commit.id ? " selected" : "");
-          item.textContent = commit.version + " | " + (commit.description || "Збережена версія коду");
-          item.addEventListener("click", function () {
+          const text = document.createElement("div");
+          text.className = "commit-text";
+          text.textContent = commit.version + " | " + (commit.description || "Збережена версія коду");
+          const restore = document.createElement("button");
+          restore.type = "button";
+          restore.className = "commit-restore";
+          restore.textContent = "Відновити";
+          restore.addEventListener("click", function () {
             selectedCommitId = commit.id;
             renderCommits();
             restoreCommit(commit);
           });
+          item.appendChild(text);
+          item.appendChild(restore);
           panel.appendChild(item);
         });
       }
@@ -1746,16 +1799,22 @@
       });
       document.getElementById("commits-toggle").addEventListener("click", function (event) {
         event.stopPropagation();
-        const filesPanel = document.querySelector(".files");
         commitViewOpen = !commitViewOpen;
         document.getElementById("commits-view").classList.toggle("open", commitViewOpen);
         event.currentTarget.classList.toggle("active", commitViewOpen);
-        filesPanel.classList.toggle("mobile-open", commitViewOpen && window.innerWidth <= 760);
+        document.querySelector(".files").classList.remove("mobile-open");
         if (commitViewOpen) {
           document.getElementById("files-toggle").classList.remove("active");
           document.getElementById("files-toggle").setAttribute("aria-expanded", "false");
         }
         renderCommits();
+      });
+      document.getElementById("commits-close").addEventListener("click", function (event) {
+        event.stopPropagation();
+        commitViewOpen = false;
+        document.getElementById("commits-view").classList.remove("open");
+        document.getElementById("commits-toggle").classList.remove("active");
+        document.querySelector(".files").classList.remove("mobile-open");
       });
       document.addEventListener("click", function (event) {
         const filesPanel = document.querySelector(".files");
