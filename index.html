@@ -249,7 +249,7 @@
       <div class="brand"><span class="brand-mark">✳</span> VIBE STUDIO</div>
       <button class="project-name" id="rename-project" title="Перейменувати проєкт">Без назви <span aria-hidden="true">⌄</span></button>
       <div class="top-spacer"></div>
-      <span class="version-badge" title="Версія застосунку">v1.8.8</span>
+      <span class="version-badge" title="Версія застосунку">v1.8.10</span>
       <div class="model-chip" title="Модель можна змінити в налаштуваннях"><span class="model-dot"></span><span id="model-label">Gemini 4 Hydrogen</span></div>
       <button class="plain-button" id="preview-toggle">▶ <span>Прев’ю</span></button>
       <button class="icon-button" id="settings-open" aria-label="Налаштування моделі" title="Налаштування">⚙</button>
@@ -359,7 +359,7 @@
       const commitsStoreKey = "vibe-studio-commits-v1";
       const activeFileStoreKey = "vibe-studio-active-file-v1";
       const directoryDbName = "vibe-studio-directory-v1";
-      const APP_VERSION = "1.8.8";
+      const APP_VERSION = "1.8.10";
       const editableExtensions = new Set([".html", ".htm", ".css", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".json", ".md", ".txt", ".py", ".java", ".kt", ".cs", ".csproj", ".sln", ".xml", ".yaml", ".yml", ".toml", ".properties", ".sh", ".sql", ".php", ".go", ".rs", ".rb", ".c", ".h", ".cpp", ".hpp", ".vue", ".svelte", ".dart", ".swift", ".gradle", ".gitignore", ".env"]);
       const skippedDirectories = new Set([".git", "node_modules", "commits"]);
       let project = loadProject();
@@ -377,6 +377,7 @@
       const pendingDiskWrites = new Map();
       const inFlightDiskWrites = new Map();
       const pendingChanges = new Map();
+      const originalFileContents = new Map();
       const collapsedFolders = new Set();
       let selectedFolderPath = "";
       let selectedEntry = null;
@@ -646,6 +647,7 @@
         try {
           const snapshot = await getCommitSnapshot(commit);
           pendingChanges.clear();
+          originalFileContents.clear();
           window.clearTimeout(saveTimers.get(activeFile));
           saveTimers.delete(activeFile);
 
@@ -931,7 +933,7 @@
       function updateEditorAvailability() {
         const hasFile = Boolean(activeFile);
         editor.disabled = !hasFile;
-        document.getElementById("save-file").disabled = !hasFile && pendingChanges.size === 0;
+        document.getElementById("save-file").disabled = !hasFile || pendingChanges.size === 0;
         document.getElementById("download-button").disabled = !hasFile;
         document.getElementById("active-file-label").textContent = hasFile ? activeFile : "—";
         document.getElementById("context-file").textContent = hasFile ? activeFile : "—";
@@ -941,9 +943,9 @@
       function switchFile(name) {
         if (!Object.prototype.hasOwnProperty.call(project.files, name)) return;
         if (activeFile && Object.prototype.hasOwnProperty.call(project.files, activeFile)) {
+          if (!originalFileContents.has(activeFile)) originalFileContents.set(activeFile, project.files[activeFile]);
           project.files[activeFile] = editor.value;
           if (pendingChanges.has(activeFile)) pendingChanges.get(activeFile).proposed = editor.value;
-          else queueDiskSave(activeFile, editor.value);
         }
         activeFile = name;
         try { localStorage.setItem(activeFileStoreKey, name); } catch (error) {
@@ -994,6 +996,7 @@
 
       function displayProjectFiles() {
         activeFile = selectProjectFile(project.files, activeFile || loadActiveFile());
+        if (activeFile) originalFileContents.set(activeFile, project.files[activeFile] || "");
         selectedFolderPath = activeFile ? activeFile.split("/").slice(0, -1).join("/") : "";
         selectedEntry = activeFile ? { type: "file", path: activeFile } : { type: "folder", path: "" };
         editor.value = project.files[activeFile] || "";
@@ -1364,6 +1367,9 @@
             ? "Зміни збережено в локальній копії; імпортовану папку браузер не може перезаписати."
             : "Усі проміжні зміни збережено локально.");
           pendingChanges.clear();
+          changedPaths.forEach(function (path) {
+            originalFileContents.set(path, project.files[path] || "");
+          });
           document.getElementById("editor-wrap").classList.remove("diff-active");
           document.getElementById("diff-view").replaceChildren();
           document.getElementById("save-file").disabled = true;
@@ -1392,6 +1398,9 @@
           return;
         }
         pendingChanges.clear();
+        changedPaths.forEach(function (path) {
+          originalFileContents.set(path, project.files[path] || "");
+        });
         saveProject();
         renderFiles();
         document.getElementById("editor-wrap").classList.remove("diff-active");
@@ -1535,7 +1544,11 @@
           Object.prototype.hasOwnProperty.call(project.files, path) ? project.files[path] : ""
         );
         const proposed = action === "delete" ? "" : String(operation.content || "");
-        pendingChanges.set(path, { action: action, original: original, proposed: proposed });
+        if (action !== "delete" && original === proposed) {
+          pendingChanges.delete(path);
+        } else {
+          pendingChanges.set(path, { action: action, original: original, proposed: proposed });
+        }
 
         if (action === "delete") {
           delete project.files[path];
@@ -1567,6 +1580,7 @@
           updateLines();
         }
         renderPendingDiff(path);
+        document.getElementById("save-file").disabled = pendingChanges.size === 0;
         refreshPreview();
       }
 
@@ -1579,6 +1593,15 @@
             if (Array.isArray(parsed.operations)) return parsed.operations;
           } catch (error) {
             continue;
+          }
+        }
+        const rawJsonMatch = answer.match(/\{\s*"operations"\s*:\s*\[[\s\S]*?\]\s*\}/i);
+        if (rawJsonMatch) {
+          try {
+            const parsed = JSON.parse(rawJsonMatch[0]);
+            if (Array.isArray(parsed.operations)) return parsed.operations;
+          } catch (error) {
+            console.warn("Не вдалося розібрати JSON-відповідь Gemini.", error);
           }
         }
         const patchMatches = Array.from(answer.matchAll(/\*\*\* (Add|Update|Delete) File:\s*(.+?)\r?\n([\s\S]*?)(?=\r?\n\*\*\* (?:Add|Update|Delete) File:|$)/gi));
@@ -1728,7 +1751,7 @@
         });
         renderAttachments();
 
-      activeFile = selectProjectFile(project.files);
+      activeFile = selectProjectFile(project.files, loadActiveFile());
       selectedFolderPath = activeFile ? activeFile.split("/").slice(0, -1).join("/") : "";
       selectedEntry = activeFile ? { type: "file", path: activeFile } : { type: "folder", path: "" };
       editor.value = project.files[activeFile] || "";
@@ -1738,14 +1761,22 @@
       renderFiles();
       updateLines();
       editor.addEventListener("input", function () {
+        if (!activeFile) return;
+        if (!pendingChanges.has(activeFile)) {
+          if (!originalFileContents.has(activeFile)) originalFileContents.set(activeFile, project.files[activeFile] || "");
+          const original = originalFileContents.get(activeFile);
+          pendingChanges.set(activeFile, { action: "update", original: original, proposed: editor.value });
+        }
         project.files[activeFile] = editor.value;
         updateLines();
         saveProject();
         if (pendingChanges.has(activeFile)) {
           pendingChanges.get(activeFile).proposed = editor.value;
+          const original = originalFileContents.get(activeFile);
+          if (original === editor.value) {
+            pendingChanges.delete(activeFile);
+          }
           renderPendingDiff(activeFile);
-        } else {
-          queueDiskSave(activeFile, editor.value);
         }
       });
       editor.addEventListener("scroll", function () {
@@ -2026,7 +2057,7 @@
 
         const activeWasDeleted = activeFile === target.path || (targetPrefix && activeFile.indexOf(targetPrefix) === 0);
         if (activeWasDeleted) {
-          activeFile = selectProjectFile(project.files);
+          activeFile = selectProjectFile(project.files, loadActiveFile());
           editor.value = project.files[activeFile] || "";
           updateEditorAvailability();
           updateLines();
